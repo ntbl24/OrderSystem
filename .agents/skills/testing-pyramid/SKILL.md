@@ -1,18 +1,80 @@
 ---
 name: testing-pyramid
 description: >
-  Use when writing tests of any kind — unit, slice, or integration. Covers test structure,
-  naming conventions, Mockito patterns, @WebMvcTest, @DataJpaTest, and Testcontainers setup.
+  Use this skill whenever writing, fixing, or reviewing tests in a Spring Boot 4 / Java project:
+  unit tests (JUnit 5, Mockito, AssertJ), slice tests (@WebMvcTest, @DataJpaTest, MockMvc),
+  integration tests (@SpringBootTest, RestTestClient, Testcontainers), security tests
+  (@WithMockUser, csrf()), and test naming. Use it even if the user only says "add tests",
+  "write a test for X", or "why does this test fail". Not for frontend or browser e2e tests.
 ---
 
 # Testing Pyramid
 
 ## Structure
 
+Rough guideline, not a hard quota. Prefer the lowest tier that can prove the behavior.
+
 ```
-Unit Tests         — fast, no Spring context, mock dependencies    (70%)
-Slice Tests        — partial Spring context (@WebMvcTest, @DataJpaTest) (20%)
-Integration Tests  — full context + real DB via Testcontainers     (10%)
+Unit Tests         — fast, no Spring context, mock dependencies         (~70%)
+Slice Tests        — partial Spring context (@WebMvcTest, @DataJpaTest) (~20%)
+Integration Tests  — full context + real DB via Testcontainers          (~10%)
+```
+
+## Conventions (apply to every test)
+
+- Name: `methodName_condition_expectedBehavior` (e.g. `createOrder_whenInventoryUnavailable_shouldThrowException`)
+- Body: `// Given`, `// When`, `// Then` comments (use `// When / Then` for exception assertions)
+- Assertions: AssertJ only (`assertThat`, `assertThatThrownBy`)
+- Mocks: `@ExtendWith(MockitoExtension.class)` + `@Mock` / `@InjectMocks`
+- Test data: use builders / object-mother helpers (e.g. `OrderFixtures.anOrder()`), do not repeat `Order.create(...)` with magic values everywhere
+- Prefer `@ParameterizedTest` for validation cases and `@Nested` to group by scenario
+- Verify only meaningful interactions. Do not `verify` every call; over-verifying makes tests brittle
+- Do not mock types you do not own (e.g. `JdbcTemplate`, `RestClient`). Test against a real instance or a Testcontainer
+
+## Dependencies and imports (Boot 4)
+
+Boot 4 is modular: test slices live in their own starters and packages. Verify against the
+Boot version in the project's `pom.xml` before writing imports; do not guess from Boot 3 habits.
+
+```xml
+<!-- Test starters: add only the ones the module needs -->
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-webmvc-test</artifactId>
+    <scope>test</scope>
+</dependency>
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-data-jpa-test</artifactId>
+    <scope>test</scope>
+</dependency>
+<dependency>
+    <groupId>org.springframework.security</groupId>
+    <artifactId>spring-security-test</artifactId>
+    <scope>test</scope>
+</dependency>
+
+<!-- Testcontainers -->
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-testcontainers</artifactId>
+    <scope>test</scope>
+</dependency>
+<dependency>
+    <groupId>org.testcontainers</groupId>
+    <artifactId>postgresql</artifactId>
+    <scope>test</scope>
+</dependency>
+```
+
+Typical Boot 4 imports (package names moved with the modularization; if the IDE or compiler
+disagrees, trust the compiler and the project's existing tests):
+
+```java
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 ```
 
 ## Unit Tests — Services
@@ -29,16 +91,16 @@ class OrderServiceTest {
     @Test
     void createOrder_whenItemsAvailable_shouldSaveAndReturnOrder() {
         // Given
-        var request = new CreateOrderRequest("user@example.com", List.of(new OrderItemRequest(UUID.randomUUID(), 2)));
+        var request = new CreateOrderRequest(
+            "user@example.com", List.of(new OrderItemRequest(UUID.randomUUID(), 2)));
         var savedOrder = Order.create("user@example.com");
         when(orderRepository.save(any(Order.class))).thenReturn(savedOrder);
-        doNothing().when(inventoryService).reserve(any());
+        // void methods on mocks already do nothing: no doNothing() needed
 
         // When
         Order result = orderService.createOrder(request);
 
         // Then
-        assertThat(result).isNotNull();
         assertThat(result.getCustomerEmail()).isEqualTo("user@example.com");
         verify(inventoryService).reserve(request.items());
         verify(orderRepository).save(any(Order.class));
@@ -47,7 +109,8 @@ class OrderServiceTest {
     @Test
     void createOrder_whenInventoryUnavailable_shouldThrowException() {
         // Given
-        var request = new CreateOrderRequest("user@example.com", List.of());
+        var request = new CreateOrderRequest(
+            "user@example.com", List.of(new OrderItemRequest(UUID.randomUUID(), 2)));
         doThrow(new InsufficientInventoryException("Out of stock"))
             .when(inventoryService).reserve(any());
 
@@ -55,11 +118,20 @@ class OrderServiceTest {
         assertThatThrownBy(() -> orderService.createOrder(request))
             .isInstanceOf(InsufficientInventoryException.class)
             .hasMessage("Out of stock");
+        verifyNoInteractions(orderRepository);
     }
 }
 ```
 
 ## Slice Tests — Controllers (@WebMvcTest)
+
+Spring Security is active in `@WebMvcTest`. Two things are required or every request fails:
+
+1. `@WithMockUser` (otherwise 401/403)
+2. `.with(csrf())` on POST / PUT / PATCH / DELETE, unless the app disables CSRF (stateless API).
+   Without it you get 403 even with a mock user. Requires `spring-security-test`.
+
+Always send a valid request body in happy-path tests (non-empty items, valid email).
 
 ```java
 @WebMvcTest(OrderController.class)
@@ -73,12 +145,13 @@ class OrderControllerTest {
     @WithMockUser(roles = "USER")
     void createOrder_withValidRequest_shouldReturn201() throws Exception {
         // Given
-        var request = new CreateOrderRequest("user@example.com", List.of());
-        var order = Order.create("user@example.com");
-        when(orderService.createOrder(any())).thenReturn(order);
+        var request = new CreateOrderRequest(
+            "user@example.com", List.of(new OrderItemRequest(UUID.randomUUID(), 2)));
+        when(orderService.createOrder(any())).thenReturn(Order.create("user@example.com"));
 
         // When / Then
         mockMvc.perform(post("/api/v1/orders")
+                .with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(request)))
             .andExpect(status().isCreated())
@@ -86,12 +159,14 @@ class OrderControllerTest {
             .andExpect(jsonPath("$.data.customerEmail").value("user@example.com"));
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"customerEmail\":\"\"}", "{\"customerEmail\":\"not-an-email\"}"})
     @WithMockUser
-    void createOrder_withInvalidRequest_shouldReturn400() throws Exception {
+    void createOrder_withInvalidRequest_shouldReturn400(String body) throws Exception {
         mockMvc.perform(post("/api/v1/orders")
+                .with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{}")) // missing required fields
+                .content(body))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.success").value(false))
             .andExpect(jsonPath("$.error.code").value("VALIDATION_FAILED"));
@@ -99,11 +174,33 @@ class OrderControllerTest {
 }
 ```
 
+### Security tests
+
+Cover access rules explicitly, not just the happy path:
+
+```java
+@Test
+void createOrder_withoutAuthentication_shouldReturn401() throws Exception {
+    mockMvc.perform(post("/api/v1/orders")
+            .with(csrf())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{}"))
+        .andExpect(status().isUnauthorized());
+}
+
+@Test
+@WithMockUser(roles = "USER")
+void deleteOrder_withUserRole_shouldReturn403() throws Exception {
+    mockMvc.perform(delete("/api/v1/orders/{id}", UUID.randomUUID()).with(csrf()))
+        .andExpect(status().isForbidden());
+}
+```
+
 ## Slice Tests — Repositories (@DataJpaTest)
 
 ```java
 @DataJpaTest
-@AutoConfigureTestDatabase(replace = Replace.NONE) // use real DB (Testcontainers)
+@AutoConfigureTestDatabase(replace = Replace.NONE) // use real DB (Testcontainers), never H2
 @Import(TestcontainersConfig.class)
 class OrderRepositoryTest {
 
@@ -112,13 +209,14 @@ class OrderRepositoryTest {
     @Test
     void findByStatus_shouldReturnMatchingOrders() {
         // Given
-        var order1 = orderRepository.save(Order.create("a@example.com"));
-        var order2 = orderRepository.save(Order.create("b@example.com"));
-        order2.ship(); // change status
-        orderRepository.save(order2);
+        orderRepository.save(Order.create("a@example.com"));
+        var shipped = orderRepository.save(Order.create("b@example.com"));
+        shipped.ship();
+        orderRepository.saveAndFlush(shipped);
 
         // When
-        List<Order> pending = orderRepository.findByStatus(OrderStatus.PENDING, Pageable.unpaged()).getContent();
+        List<Order> pending = orderRepository
+            .findByStatus(OrderStatus.PENDING, Pageable.unpaged()).getContent();
 
         // Then
         assertThat(pending).hasSize(1);
@@ -127,21 +225,30 @@ class OrderRepositoryTest {
 }
 ```
 
+`@DataJpaTest` is `@Transactional` and rolls back after each test, so no manual cleanup is needed here.
+
 ## Integration Tests — Testcontainers
 
 ```java
-// Shared config — reuse container across tests
+// Shared config
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfig {
 
     @Bean
     @ServiceConnection
     PostgreSQLContainer<?> postgresContainer() {
-        return new PostgreSQLContainer<>("postgres:16-alpine");
+        return new PostgreSQLContainer<>("postgres:16-alpine").withReuse(true);
     }
 }
+```
 
-// Full integration test
+Container lifecycle: a `@Bean` container lives as long as its Spring context. `@DataJpaTest`
+and `@SpringBootTest` build different contexts, so each starts its own container. To share one
+container across all tests, either use a static singleton container held in a base class /
+shared holder, or keep `withReuse(true)` and set `testcontainers.reuse.enable=true` in
+`~/.testcontainers.properties` (local development only, not CI).
+
+```java
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
 @Import(TestcontainersConfig.class)
@@ -150,46 +257,40 @@ class OrderIntegrationTest {
     @Autowired RestTestClient restTestClient;
     @Autowired OrderRepository orderRepository;
 
+    @AfterEach
+    void cleanUp() {
+        // @Transactional does NOT roll back with RANDOM_PORT: the server runs in another thread
+        orderRepository.deleteAll();
+    }
+
     @Test
     void createAndRetrieveOrder_endToEnd() {
-        // Create
-        var createRequest = new CreateOrderRequest("user@example.com", List.of());
+        // Given
+        var request = new CreateOrderRequest(
+            "user@example.com", List.of(new OrderItemRequest(UUID.randomUUID(), 2)));
+
+        // When: create
         restTestClient.post()
             .uri("/api/v1/orders")
-            .body(createRequest)
+            .body(request)
             .exchange()
-            .expectStatus().isCreated()
-            .expectBody(ApiResponse.class);
+            .expectStatus().isCreated();
 
-        // Retrieve
-        // ... assert persisted correctly
+        // Then: persisted
+        assertThat(orderRepository.findAll())
+            .singleElement()
+            .satisfies(o -> assertThat(o.getCustomerEmail()).isEqualTo("user@example.com"));
     }
 }
 ```
 
-## Naming Convention
+If the app requires authentication, the request above gets 401. Either add the project's
+test credentials / token header to the request, or use a test profile that relaxes security.
+Follow what existing integration tests in the project already do.
 
-```
-// Method name: methodName_condition_expectedBehavior
-createOrder_whenItemsAvailable_shouldSaveOrder()
-findById_whenOrderNotFound_shouldThrowNotFoundException()
-login_withInvalidCredentials_shouldReturn401()
-```
+## Async code
 
-## Testcontainers Dependencies
-
-```xml
-<dependency>
-    <groupId>org.springframework.boot</groupId>
-    <artifactId>spring-boot-testcontainers</artifactId>
-    <scope>test</scope>
-</dependency>
-<dependency>
-    <groupId>org.testcontainers</groupId>
-    <artifactId>postgresql</artifactId>
-    <scope>test</scope>
-</dependency>
-```
+Use Awaitility (`await().atMost(...).untilAsserted(...)`) instead of `Thread.sleep`.
 
 ## Gotchas
 - Agent uses `@SpringBootTest` for everything — use slices for speed
@@ -198,5 +299,10 @@ login_withInvalidCredentials_shouldReturn401()
 - Agent uses `TestRestTemplate` by habit — prefer `RestTestClient` with `@AutoConfigureRestTestClient` for Boot 4 HTTP integration tests
 - Agent uses `Mockito.mock()` instead of `@Mock` — use annotations with `@ExtendWith(MockitoExtension.class)`
 - Agent forgets `@WithMockUser` on controller tests — security filter blocks all requests
+- Agent forgets `.with(csrf())` on POST/PUT/PATCH/DELETE in `@WebMvcTest` — gets 403 even when authenticated
+- Agent copies Boot 3 imports and starters — check the Boot 4 module / package names above
+- Agent leaves `// ...` placeholders or TODOs in generated tests — write the full flow
+- Agent assumes `@Transactional` rolls back `RANDOM_PORT` tests — it does not; clean up explicitly
 - Agent uses `assertEquals` from JUnit — use AssertJ (`assertThat(...).isEqualTo(...)`)
 - Agent names tests `test_createOrder()` — use `createOrder_condition_expected()` pattern
+- Agent adds `doNothing().when(mock).voidMethod()` — unnecessary for void methods on mocks

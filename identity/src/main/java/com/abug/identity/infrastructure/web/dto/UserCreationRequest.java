@@ -1,6 +1,6 @@
 package com.abug.identity.infrastructure.web.dto;
 
-import com.abug.identity.application.port.in.CreateUserCommand;
+import com.abug.identity.application.port.in.command.CreateUserCommand;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;

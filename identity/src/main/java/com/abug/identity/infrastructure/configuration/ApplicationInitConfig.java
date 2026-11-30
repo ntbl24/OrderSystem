@@ -1,4 +1,4 @@
-package com.abug.identity.common.configuration;
+package com.abug.identity.infrastructure.configuration;
 
 import com.abug.identity.application.port.out.RoleRepository;
 import com.abug.identity.application.port.out.UserRepository;

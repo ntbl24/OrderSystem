@@ -1,4 +1,4 @@
-package com.abug.identity.common.configuration;
+package com.abug.identity.infrastructure.configuration;
 
 import com.abug.identity.common.exception.ErrorCode;
 import com.abug.identity.common.response.ApiResponse;

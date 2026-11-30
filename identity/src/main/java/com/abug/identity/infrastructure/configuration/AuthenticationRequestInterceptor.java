@@ -1,4 +1,4 @@
-package com.abug.identity.common.configuration;
+package com.abug.identity.infrastructure.configuration;
 
 import feign.RequestInterceptor;
 import feign.RequestTemplate;

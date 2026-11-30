@@ -2,8 +2,8 @@ package com.abug.identity.unit.application;
 
 import com.abug.event.dto.EventMetadata;
 import com.abug.event.dto.NotificationEvent;
-import com.abug.identity.application.port.in.CreateUserCommand;
-import com.abug.identity.application.port.in.UpdateUserCommand;
+import com.abug.identity.application.port.in.command.CreateUserCommand;
+import com.abug.identity.application.port.in.command.UpdateUserCommand;
 import com.abug.identity.application.port.out.CurrentUserPort;
 import com.abug.identity.application.port.out.EventPublisher;
 import com.abug.identity.application.port.out.RoleRepository;

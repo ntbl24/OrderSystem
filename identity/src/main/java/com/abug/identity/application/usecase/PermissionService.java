@@ -1,6 +1,6 @@
 package com.abug.identity.application.usecase;
 
-import com.abug.identity.application.port.in.PermissionCommand;
+import com.abug.identity.application.port.in.command.PermissionCommand;
 import com.abug.identity.application.port.in.PermissionUseCase;
 import com.abug.identity.application.port.out.PermissionRepository;
 import com.abug.identity.domain.Permission;

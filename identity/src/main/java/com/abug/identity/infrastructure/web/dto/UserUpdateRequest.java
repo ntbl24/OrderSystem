@@ -1,7 +1,6 @@
 package com.abug.identity.infrastructure.web.dto;
 
-import com.abug.identity.application.port.in.CreateUserCommand;
-import com.abug.identity.application.port.in.UpdateUserCommand;
+import com.abug.identity.application.port.in.command.UpdateUserCommand;
 
 import java.util.List;
 

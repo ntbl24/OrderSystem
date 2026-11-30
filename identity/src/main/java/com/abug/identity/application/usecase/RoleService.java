@@ -1,6 +1,6 @@
 package com.abug.identity.application.usecase;
 
-import com.abug.identity.application.port.in.RoleCommand;
+import com.abug.identity.application.port.in.command.RoleCommand;
 import com.abug.identity.application.port.in.RoleUseCase;
 import com.abug.identity.application.port.out.PermissionRepository;
 import com.abug.identity.application.port.out.RoleRepository;

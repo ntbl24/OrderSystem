@@ -1,5 +1,6 @@
 package com.abug.identity.application.port.in;
 
+import com.abug.identity.application.port.in.command.PermissionCommand;
 import com.abug.identity.domain.Permission;
 
 import java.util.List;

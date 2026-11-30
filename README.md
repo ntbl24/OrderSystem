@@ -1,127 +1,106 @@
 # OrderSystem
 
-API mua hàng và thanh toán VNPay, Java 21 / Spring Boot 4.1 / PostgreSQL 17.
+Backend cho một hệ thống thương mại điện tử, được phát triển theo hướng microservices.
 
-## Kiến trúc
+> **Trạng thái:** personal project đang trong quá trình phát triển và hoàn thiện tích hợp; chưa triển khai production.
 
-Modular monolith theo business module: `product`, `cart`, `inventory`, `checkout`, `order`, `payment`, `shipping`. Domain không phụ thuộc Spring/JPA; persistence và provider integration nằm trong infrastructure. Các module trao đổi qua application ports và outbox/inbox, có thể tách adapter sang HTTP/message broker khi triển khai microservice. Hiện tại một transaction PostgreSQL điều phối checkout và giữ tồn kho; khi tách database cần thay bằng saga, không coi transaction local là transaction phân tán.
+## Hành trình dự án
 
-### Ranh giới module
+Dự án ban đầu bắt đầu từ một bộ khung monolith được tạo với AI. Sau đó, kiến trúc được refactor thủ công thành các Spring Boot service theo từng mảng nghiệp vụ. Việc tách service và hoàn thiện giao tiếp giữa chúng vẫn đang được tiếp tục.
 
-- `application.port.in`: use case/query công khai của từng module; controller và local adapter gọi interface thay vì service cụ thể.
-- `application.port.out`: repository và dependency do module tiêu thụ định nghĩa; implementation nằm trong `infrastructure`. Spring Data/JPA không đi vào application/domain; pagination Spring Data hiện chỉ được dùng ở application contract, không ở domain.
-- Module không truy cập domain, repository hoặc mapper của module khác. Local adapter chuyển đổi snapshot/command bất biến giữa các public input port. Checkout điều phối reservation qua inventory và tạo đơn qua order; product sở hữu thao tác stock, order sở hữu vòng đời reservation.
-- Payment tách input port/service cho create, query, refund, callback và worker. Controller/provider/scheduler/messaging gọi input ports; worker ghi observation qua port, không phụ thuộc service cụ thể. `JpaPaymentAdapter` triển khai output port và dùng `PaymentPersistenceMapper` để ánh xạ domain/entity; `JpaPaymentRepository` là Spring Data repository cho CRUD và truy vấn. Custom repository chỉ dùng `EntityManager` cho refresh kèm khóa ghi để tránh snapshot cũ; entity quản lý lease, application/aggregate quyết định transition refund và hết lượt đối soát. API ID và schema giữ nguyên.
-- Payment application nhận notification có kiểu và trả kết quả trung lập; adapter VNPay xử lý chữ ký, trường giao thức và acknowledgment. Idempotency/outbox được gọi qua shared ports, implementation JDBC vẫn dùng database local.
-- Các module dùng cấu trúc của cart: `application/port/in`, `application/port/out`, `application/usecase`, `domain`, `infrastructure/persistence`, `infrastructure/web/controller` và `infrastructure/web/dto`. Request chuyển thành command; response chuyển từ domain/application result tại web adapter. Application không phụ thuộc DTO hay mapper HTTP.
-- Giữ tương thích route, JSON, status, ID và schema hiện có; việc di chuyển class/package không phải migration API hay database. Khi tách microservice cần version hóa contract, thay local adapter và thiết kế saga/compensation thay vì chỉ đổi transport.
-- Idempotency JDBC và outbox dispatcher nằm trong `common/infrastructure`; public ports và hợp đồng consumer nằm trong `common/application/port`. Inventory là use case điều phối stock qua port, không tạo thêm aggregate khi chưa có invariant riêng.
+Các service hiện tại nằm trong những thư mục riêng bên dưới. `src/` và `pom.xml` ở thư mục gốc là scaffold monolith ban đầu, không phải mã nguồn hay build entry point của kiến trúc service hiện tại.
 
-Kiểm thử tập trung chức năng, domain invariants và các luồng nghiệp vụ; payment/common có thêm kiểm thử ranh giới kiến trúc. Cart chủ động dùng chung value object `ProductId` với public catalog port; payment dùng `OrderId`/`UserId` trong hợp đồng port hiện có. Các ngoại lệ này chỉ áp dụng cho ID, không cho aggregate/repository của module khác.
+## Các service
 
-### Quy tắc domain và entity
+| Service | Port local | Trách nhiệm hiện có |
+|---|---:|---|
+| `api-gateway` | 8888 | Gateway WebFlux, định tuyến `/api/v1/**` đến các service và kiểm tra bearer token thông qua Identity. |
+| `identity` | 8080 | Tài khoản, đăng nhập, JWT, refresh/logout, role và permission; phát sự kiện email qua Kafka. |
+| `product` | 8081 | Catalog sản phẩm, truy vấn/phân trang, cập nhật tồn kho và các endpoint nội bộ cho reserve/settle stock. |
+| `cart` | 8082 | Quản lý giỏ hàng; gọi Product qua OpenFeign để lấy dữ liệu sản phẩm. |
+| `order` | 8083 | Truy vấn và hủy đơn hàng, cùng logic nghiệp vụ vòng đời order. |
+| `payment` | 8084 | Payment attempt, callback VNPay, refund và worker đối soát trạng thái thanh toán. |
+| `shipment` | 8085 | Quản lý shipment, tracking, tính phí và tạo nhãn vận chuyển. |
+| `notification` | 8086 | Nhận event Kafka và gửi email qua Brevo. |
+| `file-service` | 8087 | Upload/download file, lưu metadata trong MongoDB và file trên local storage. |
+| `chat-service` | 8088 | Các use case hội thoại và lưu trữ MongoDB; service vẫn đang phát triển. |
+| `profile` | 8089 | Hồ sơ người dùng, cập nhật thông tin cá nhân/avatar và tìm kiếm. |
 
-- Không dùng setter để sửa domain hoặc JPA entity. Domain cung cấp hành vi có tên nghiệp vụ và bảo vệ invariant; entity đóng gói trạng thái persistence, mapping và lease qua các method chuyên biệt, không cho adapter ghi trực tiếp field.
-- Payment là class aggregate có private state, getter và business method thay đổi trạng thái có kiểm tra invariant (không có setter); tạo attempt qua `Payment.create`, khôi phục snapshot qua `Payment.reconstitute`. Payment tạo attempt, giới hạn thời hạn theo đơn hàng và tối đa 15 phút; refund phải qua các transition hợp lệ, kiểm tra lý do ở domain. `CreatePaymentService` điều phối port, idempotency chỉ hash order ID (không hash key/IP), giữ replay khi đổi IP.
-- Common giữ idempotency scope và quy tắc complete/replay trong domain thuần Java; JDBC, JSON, HTTP và cơ chế outbox/inbox nằm tại adapter. Không đưa annotation HTTP/Spring vào domain exception.
+Gateway dùng các route dạng `/api/v1/{service}/...`, ví dụ `/api/v1/product/...` hoặc `/api/v1/identity/...`. Các route và địa chỉ upstream hiện được cấu hình cho môi trường local trong `api-gateway/src/main/resources/application.yaml`.
 
-### Module cart
+## Kiến trúc và giao tiếp
 
-- `infrastructure/web/controller` chỉ xử lý HTTP và gọi input ports. Request/response nằm trong `infrastructure/web/dto`: `toCommand()` chuyển ID chuỗi thành value object; `CartResponse.from()` chuyển domain thành JSON, giữ các trường response cũ.
-- `application/port/in` định nghĩa create/update/query/delete; command chỉ mang ID và số lượng item, không mang giá do client quyết định. `application/usecase` điều phối ownership, catalog và repository trong transaction; query dùng transaction read-only.
-- `domain` là Java thuần: aggregate quản lý items, giới hạn 100 sản phẩm, số lượng 1–100.000 và tính lại tổng sau mỗi thay đổi. Items bất biến, collection trả ra chỉ đọc. Phí ship cart bằng 0; phí checkout không thay đổi.
-- `application/port/out` khai báo nhu cầu lưu trữ/catalog. Local catalog adapter chuyển public snapshot của product; persistence mapper riêng chuyển domain ↔ JPA, giữ schema varchar IDs, `line_index` và optimistic version, không cần migration.
-- Giữ nguyên các route `/api/v1/cart` và status HTTP. POST create trả 201; các thao tác còn lại giữ 200. POST item cộng số lượng; PUT cart **gộp** items (ghi đè số lượng sản phẩm được gửi, giữ sản phẩm không gửi), không thay toàn bộ giỏ. PUT quantity bằng 0 xóa sản phẩm; clear xóa giỏ để có thể tạo lại.
-- Create/add/update đều dùng tên và giá hiện tại từ catalog server. Khi sửa giỏ, tất cả items còn lại được cập nhật giá. Body item chỉ cần `productId`, `quantity`; `productName`/`unitPrice` cũ vẫn được nhận nhưng bị bỏ qua. PUT cart chỉ cần `items`; ownership dựa vào buyer đăng nhập và chủ giỏ đã lưu. User/product IDs tuân theo UUID value objects hiện có.
+- Mỗi service được tổ chức thành một Maven/Spring Boot application riêng; build và chạy độc lập là mục tiêu, nhưng trạng thái hoàn thiện còn khác nhau giữa các service.
+- Các service đang theo hướng phân lớp `application`, `domain`, `infrastructure`; một số service dùng ports/adapters để tách use case khỏi persistence, HTTP và framework.
+- OpenFeign được dùng cho một số giao tiếp đồng bộ giữa service, ví dụ Cart lấy dữ liệu từ Product.
+- Kafka được dùng cho luồng event bất đồng bộ Identity → Notification. Identity ghi outbox event khi tạo user; publisher gửi event đến topic `notification-delivery`.
+- Gateway xác thực request bằng cách gọi Identity introspection, ngoại trừ các route được cấu hình public.
+- PostgreSQL/JPA được dùng ở các service dữ liệu quan hệ; MongoDB được cấu hình cho File và Chat.
 
-## Cấu hình và chạy
+**Lưu ý về mức độ hoàn thiện:** việc tách code thành nhiều service chưa đồng nghĩa mọi ranh giới đã độc lập hoàn toàn. Cấu hình hiện tại chưa chứng minh mô hình database-per-service; một số service còn dùng chung hoặc cần được cấu hình lại datasource. Không giả định có distributed transaction, Saga hay đảm bảo exactly-once giữa các service.
 
-Tạo database PostgreSQL riêng và cung cấp biến môi trường. Có thể dùng `docker compose up -d postgres` với `DATABASE_PASSWORD` đã thiết lập; compose chỉ expose database trên loopback và giữ dữ liệu trong named volume:
+## Công nghệ
 
-| Biến | Ý nghĩa |
-|---|---|
-| `DATABASE_URL` | JDBC URL, mặc định `jdbc:postgresql://localhost:5432/orders` |
-| `DATABASE_USERNAME` | Tài khoản database, mặc định `orders` |
-| `DATABASE_PASSWORD` | Mật khẩu database (bắt buộc) |
-| `JWT_ISSUER_URI` | Issuer của authorization server bên ngoài (bắt buộc) |
-| `JWT_AUDIENCE` | Audience được API chấp nhận (bắt buộc) |
-| `WORKERS_ENABLED` | Bật xử lý hết hạn, outbox và worker thanh toán, mặc định `true` |
-| `VNPAY_TMN_CODE` | Merchant terminal code |
-| `VNPAY_SECRET_KEY` | Secret ký và kiểm tra chữ ký (bắt buộc) |
-| `VNPAY_RETURN_URL` | URL public GET `/api/v1/payments/vnpay/return` |
-| `VNPAY_SERVER_IP` | IP outbound server đăng ký với VNPay |
-| `VNPAY_PAY_URL`, `VNPAY_API_URL` | Mặc định sandbox; đổi sang endpoint production khi được VNPay duyệt |
-| `PAYMENT_WORKER_DELAY_MS` | Chu kỳ worker thanh toán, mặc định 10.000 ms |
+- Java 21, Maven, Spring Boot 4.x
+- Spring Cloud Gateway (WebFlux), OpenFeign
+- Spring Security, JWT, token introspection
+- Spring Data JPA, PostgreSQL, MongoDB
+- Apache Kafka
+- JUnit, Mockito, Spring Boot Test
+- Docker Compose cho một số dependency phục vụ local development
 
-Xem `.env.example` cho tên biến và placeholder. Docker Compose đọc `.env`; Spring Boot không tự nạp `.env`, cần export biến vào process hoặc cấu hình trong IDE. Đăng ký URL IPN `/api/v1/payments/vnpay/ipn` với VNPay; chỉ nhận thông báo từ provider sau kiểm tra chữ ký.
+## Chạy local
+
+### Yêu cầu
+
+- JDK 21
+- Maven
+- Docker Compose nếu cần chạy PostgreSQL, Kafka hoặc MongoDB
+
+Các service là project riêng, vì vậy hãy chạy Maven bên trong thư mục service cần làm việc. Ví dụ:
 
 ```powershell
+cd identity
 mvn spring-boot:run
 ```
 
-Flyway tạo schema mới; Hibernate chỉ validate, không tự sửa schema. **Không chuyển dữ liệu MongoDB cũ**. Backup dữ liệu cũ và xây dựng migration riêng nếu cần. Không đặt credential trong source hay thư mục static.
+Chạy các service khác theo cách tương tự bằng cách đổi thư mục, ví dụ `api-gateway`, `product` hoặc `notification`. Gateway được cấu hình để trỏ đến các service trên `localhost` theo bảng port ở trên.
 
-JWT được kiểm tra chữ ký, issuer, audience và thời hạn bằng OAuth2 Resource Server hiện có; không thay bằng bộ lọc JWT tự viết. Buyer lấy từ claim `sub`, không từ request body. Claim `roles` là array chứa `ADMIN`/`BUYER`; quản lý sản phẩm, shipment và hoàn tiền cần `ADMIN`. Lỗi 401/403 trong security filter dùng cùng JSON `ApiResponse` với controller advice; bearer token không hợp lệ vẫn bị từ chối trên route public. Không có API phát hành token/password login trong ứng dụng này.
+### Dependency local
 
-## Quy tắc mua và thanh toán
-
-- Mỗi checkout chỉ gồm sản phẩm của một seller. Giá và tồn kho được đọc trên server; client không quyết định giá, trạng thái đơn hay tổng thanh toán.
-- Tiền VND là số nguyên chính xác. Phí vận chuyển cố định 30.000 VND/đơn. Chưa có đa tiền tệ, voucher, phí vận chuyển/tax động hay chia đơn đa seller.
-- Checkout nhận danh sách sản phẩm trực tiếp, không tự xóa giỏ hàng. Đơn thanh toán thành công chuyển `PAID`; chưa tự tạo shipment.
-- Checkout giữ tồn kho 15 phút. Chỉ đơn chưa thanh toán được hủy; hủy/hết hạn giải phóng reservation đúng một lần.
-- Payment attempt gắn với order/buyer, amount, currency và provider reference. VNPay IPN đã kiểm tra chữ ký mới là tín hiệu thanh toán; browser return không tự xác nhận paid.
-- Thành công đến muộn sau khi đơn hết hạn/hủy được giữ ở trạng thái review, không tự giao hàng hay tái giữ tồn kho.
-- Chỉ hoàn tiền toàn phần. Không tự retry một refund có kết quả không xác định vì có thể hoàn hai lần; phải đối soát với VNPay trước quyết định tiếp theo. Không coi timeout là bằng chứng provider chưa hoàn tiền.
-- External HTTP không chạy trong transaction database. Đối soát/refund dùng durable state; order nhận payment event qua outbox/inbox để xử lý lại sau crash.
-
-## API chính
-
-Contract máy đọc nằm tại `src/main/resources/openapi.yml` (không expose thành static route).
-
-| Method | Endpoint | Ý nghĩa |
-|---|---|---|
-| POST | `/api/v1/checkouts` | Đặt mua, cần `Idempotency-Key` |
-| GET | `/api/v1/orders/{id}` | Xem đơn thuộc buyer |
-| GET | `/api/v1/orders/number/{number}` | Tìm theo mã đơn |
-| GET | `/api/v1/orders/user/{userId}` | Danh sách đơn, chỉ chính buyer |
-| POST | `/api/v1/orders/{id}/cancel` | Hủy đơn chưa trả tiền, không body/header idempotency; gọi lại trả conflict |
-| POST | `/api/v1/payments` | Tạo VNPay attempt: `{ "orderId": "..." }`, cần key, trả 201 |
-| GET | `/api/v1/payments/{id}` | Trạng thái payment đã lưu, thuộc buyer |
-| POST | `/api/v1/payments/{id}/refunds` | ADMIN, `{ "reason": "..." }`, cần key, trả 202 cho intent (chưa phải settlement) |
-| GET | `/api/v1/payments/vnpay/ipn` | VNPay authoritative callback, raw `{RspCode,Message}` |
-| GET | `/api/v1/payments/vnpay/return` | Xem kết quả, không tự xác nhận paid |
-
-Payment aliases được giữ: POST `/attempts`, `/process`; POST `/{id}/refund`; GET `/callback/vnpay`, cùng base `/api/v1/payments`. Query/đối soát được worker thực hiện, không có endpoint công khai.
-
-```json
-{
-  "items": [{"productId": "product-uuid", "quantity": 1}],
-  "shippingAddress": "123 Street, Hanoi",
-  "notes": null
-}
-```
-
-Checkout trả 201 với `ApiResponse<OrderDTO>` chứa `id`, `orderNumber`, snapshot sản phẩm/giá, `total`, `expiresAt`, `orderStatus`, `paymentStatus`. Legacy API tạo/sửa/xóa/trực tiếp đổi trạng thái order đã loại bỏ; dùng checkout/cancel/payment thay thế. Cart và product API được giữ với kiểm tra ownership/quyền tương ứng.
-
-## Idempotency và delivery
-
-Các command yêu cầu `Idempotency-Key` gồm 1–128 ký tự chữ/số hoặc `._:-`. Key được scope theo buyer và operation. Cùng key + payload trả lại DTO kết quả ban đầu; khác payload trả 409. Claim, business write và DTO replay commit cùng transaction. Không dùng replay này để suy ra trạng thái hiện tại: GET resource để xem trạng thái mới nhất. Không tái dùng key cho command khác; không có cơ chế tự xóa idempotency record.
-
-Outbox delivery retry với backoff, tối đa 10 lần. Inbox và consumer effect commit cùng transaction để tránh lặp tác động local. Event lỗi đạt giới hạn được giữ lại trong `outbox_events`; cần cảnh báo vận hành và xử lý/replay có kiểm soát, chưa có admin dead-letter API. Schema này không thay thế cơ chế dedup của consumer bên ngoài khi tách microservice.
-
-## Kiểm thử
-
-Maven ghi build output vào `target-maven` để tránh xung đột bytecode/MapStruct generated classes với incremental compiler của IDE tại `target`. Không commit build output.
+`compose.yml` khai báo PostgreSQL, Kafka và MongoDB:
 
 ```powershell
+docker compose up -d
+```
+
+Compose hiện chỉ khởi chạy dependency, không build hoặc chạy các Spring Boot service. Cấu hình local trong một số service chưa đồng bộ hoàn toàn với Compose — ví dụ port/database PostgreSQL và database được khai báo — nên cần đối chiếu `compose.yml` với `application.yaml` hoặc `application.properties` của service trước khi khởi chạy. Các giá trị mẫu trong cấu hình Compose chỉ dành cho development; không dùng chúng hoặc signing key mẫu cho môi trường thật.
+
+Một số cấu hình cần thiết tùy service:
+
+- URL, username và password PostgreSQL; tạo database tương ứng với cấu hình của service.
+- Kafka bootstrap server, hiện cấu hình local là `localhost:9094`.
+- MongoDB URI.
+- `BREVO_API_KEY` cho luồng gửi email.
+- Thư mục lưu file và URL public/download của File Service.
+- Địa chỉ upstream của các service trong Gateway và OpenFeign.
+
+## Kiểm thử và build
+
+Chạy build hoặc test từ thư mục của từng service, không chạy từ thư mục gốc:
+
+```powershell
+cd product
 mvn test
-mvn verify
 ```
 
-Integration tests dùng PostgreSQL qua Testcontainers (cần Docker). Có thể chạy trên **database riêng dành cho test**, không dùng database production:
+Test suite và mức độ bao phủ khác nhau giữa các service. Việc chạy test riêng lẻ không thay thế kiểm thử tích hợp end-to-end qua Gateway, Kafka và các dependency thật.
 
-```powershell
-mvn verify '-Dtest.db.url=jdbc:postgresql://127.0.0.1:55432/orders_test' '-Dtest.db.username=orders_test' '-Dtest.db.password='
-```
+## Phạm vi hiện tại
 
-Test suite kiểm tra concurrency/rollback/idempotency/outbox trên PostgreSQL thật, domain invariants, quyền API và chữ ký VNPay. Test có thể xóa dữ liệu/schema test; không trỏ vào database chứa dữ liệu cần giữ.
+- Các service và một phần API/use case đã được tách theo domain nghiệp vụ.
+- Một số luồng đã có kết nối kỹ thuật giữa service, nhưng toàn bộ hành trình mua hàng từ catalog/cart đến order, payment và shipment vẫn cần được tích hợp và xác minh end-to-end.
+- Cấu hình đang hướng đến local development; chưa có bằng chứng về triển khai production, khả năng chịu tải, monitoring hay vận hành production.
+- Chưa có migration dữ liệu được xác nhận từ scaffold monolith sang các service hiện tại.
+
+Đây là dự án đang xây dựng để thực hành thiết kế backend và quá trình refactor từ monolith sang microservices; không đại diện cho một hệ thống đã được đưa vào sử dụng thực tế.

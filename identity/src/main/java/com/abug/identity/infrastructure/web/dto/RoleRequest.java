@@ -1,6 +1,6 @@
 package com.abug.identity.infrastructure.web.dto;
 
-import com.abug.identity.application.port.in.RoleCommand;
+import com.abug.identity.application.port.in.command.RoleCommand;
 
 import java.util.Set;
 

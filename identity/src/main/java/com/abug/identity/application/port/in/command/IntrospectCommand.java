@@ -1,4 +1,4 @@
-package com.abug.identity.application.port.in;
+package com.abug.identity.application.port.in.command;
 
 import com.abug.identity.common.exception.AppException;
 import com.abug.identity.common.exception.ErrorCode;

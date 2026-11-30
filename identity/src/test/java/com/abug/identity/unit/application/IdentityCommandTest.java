@@ -1,7 +1,7 @@
 package com.abug.identity.unit.application;
 
-import com.abug.identity.application.port.in.IntrospectCommand;
-import com.abug.identity.application.port.in.UpdateUserCommand;
+import com.abug.identity.application.port.in.command.IntrospectCommand;
+import com.abug.identity.application.port.in.command.UpdateUserCommand;
 import com.abug.identity.common.exception.AppException;
 import com.abug.identity.common.exception.ErrorCode;
 import org.junit.jupiter.api.Test;

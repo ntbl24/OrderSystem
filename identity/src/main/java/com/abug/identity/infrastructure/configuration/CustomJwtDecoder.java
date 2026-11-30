@@ -1,4 +1,4 @@
-package com.abug.identity.common.configuration;
+package com.abug.identity.infrastructure.configuration;
 
 import java.text.ParseException;
 

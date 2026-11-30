@@ -2,8 +2,8 @@ package com.abug.identity.application.usecase;
 
 import com.abug.event.dto.EventMetadata;
 import com.abug.event.dto.NotificationEvent;
-import com.abug.identity.application.port.in.CreateUserCommand;
-import com.abug.identity.application.port.in.UpdateUserCommand;
+import com.abug.identity.application.port.in.command.CreateUserCommand;
+import com.abug.identity.application.port.in.command.UpdateUserCommand;
 import com.abug.identity.application.port.in.UserUseCase;
 import com.abug.identity.application.port.out.*;
 import com.abug.identity.common.constant.PredefinedRole;
@@ -12,12 +12,9 @@ import com.abug.identity.common.exception.ErrorCode;
 import com.abug.identity.domain.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.kafka.core.KafkaTemplate;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.ObjectMapper;
 
 import java.util.HashSet;
 import java.util.List;

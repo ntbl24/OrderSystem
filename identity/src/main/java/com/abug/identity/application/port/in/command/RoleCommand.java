@@ -1,4 +1,4 @@
-package com.abug.identity.application.port.in;
+package com.abug.identity.application.port.in.command;
 
 import java.util.Set;
 

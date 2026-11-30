@@ -1,6 +1,6 @@
 package com.abug.identity.infrastructure.web.dto;
 
-import com.abug.identity.application.port.in.PermissionCommand;
+import com.abug.identity.application.port.in.command.PermissionCommand;
 import jakarta.validation.constraints.NotBlank;
 
 
