@@ -10,6 +10,20 @@ description: >
 
 # Testing Pyramid
 
+## OrderSystem evidence-first test selection
+
+Read [service architecture](../service-architecture/SKILL.md). Build in the service folder, not root scaffold. Inspect its POM for Surefire/Failsafe inclusion: `*IT` may require `verify`, not `test`. Report commands, passed/failed counts and skipped dependency-dependent tests; never infer execution from `target/` artifacts.
+
+Prioritize these regression scenarios from the service review:
+- Identity: ordinary user cannot update another account or grant roles; simultaneous refresh has one winner; revocation covers refresh horizon. Mocked decoder tests do not prove real bearer verification.
+- Chat/File/Notification: tampered, expired, wrong issuer/audience and malformed-claim JWTs rejected by the real security chain on direct service calls. Use real token decoding as well as `jwt()`/mock users for authorization tests.
+- Notification: context starts with every use-case port wired; execute enqueue/claim/markSent/markFailed native SQL on PostgreSQL; duplicate event delivery; concurrent workers; restart after claim; timeout after provider acceptance. Assert defaults, timestamps and transition row counts.
+- Chat: nonmember cannot read/send; empty/multiple participant handling matches supported conversation type; concurrent direct-conversation creation; paginated stable history; persisted message remains retrievable after socket failure.
+- File: oversized/type-mismatched upload, explicit public/private download policy, filesystem success + metadata failure cleanup, bounded-memory download. Use temporary directories, not real user storage.
+- Business services: remote success + local rollback, duplicate stock settlement/payment callback/refund, expiry races and unauthorized internal calls.
+
+Do not freeze a vulnerability into a golden test simply because current code allows it. Separate characterization from desired policy and add a failing security regression before a future code fix. Only relax security for tests unrelated to authentication; security/contract acceptance tests must load real policy.
+
 ## Structure
 
 Rough guideline, not a hard quota. Prefer the lowest tier that can prove the behavior.

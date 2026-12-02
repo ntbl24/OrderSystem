@@ -25,8 +25,10 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: ${JWT_ISSUER_URI}
-          audiences: ${JWT_AUDIENCE}
+          issuer-uri: ${JWT_ISSUER_URI:abug.com}
+          jwk-set-uri: ${JWT_JWKS_URI:http://localhost:8080/identity/oauth2/jwks}
+          audiences: ${JWT_AUDIENCE:order-system}
+          jws-algorithms: RS256
   data:
     web:
       pageable:

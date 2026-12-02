@@ -6,6 +6,12 @@ description: >
 
 # Idempotency Patterns
 
+## OrderSystem applications
+
+Read [service architecture](../service-architecture/SKILL.md) and [messaging](../event-driven-messaging/SKILL.md). Stock reserve/settle must deduplicate at the Product service by reservation/order and transition; an Order-side flag alone cannot prevent a duplicate after remote success + local rollback. Payment/refund keys must reach the provider where supported. A timeout is an unknown outcome, not proof of failure.
+
+For notification inboxes, event identity must be stable across producer retries. For chat creation, enforce the intended direct-conversation uniqueness in Mongo and handle concurrent duplicate-key by loading the winner. For retried chat sends, use a scoped client message ID if duplicate messages are unacceptable. Verify indexes actually exist; annotations alone are not deployment evidence.
+
 ## Spring Boot 4 baseline
 
 The examples use Java 17 and Jakarta APIs supported by this Boot version. Keep dependencies managed by the project's Boot BOM.

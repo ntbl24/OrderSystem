@@ -1,156 +1,48 @@
 ---
 name: layered-architecture
-description: >
-  Use when generating or modifying any Spring Boot class — controllers, services, repositories,
-  DTOs, mappers, or configuration. Enforces strict layer separation and prevents business logic
-  from leaking across boundaries.
+description: Use when changing Spring controllers, application services, DTOs or adapters in OrderSystem. Improve layer responsibilities, cohesion and naming without leaking domain invariants or coupling business policy to infrastructure.
 ---
 
-# Layered Architecture
+# Layered responsibilities
 
-## Layer Rules
+## Read first
 
-```
-@RestController        ← HTTP only. No business logic. No JPA entities in responses.
-      ↓ DTOs
-@Service               ← All business logic lives here. Orchestrates repositories.
-      ↓ Domain objects / Entities
-@Repository            ← Data access only. No business logic. Returns entities or projections.
-      ↓ JPA / JDBC
-Database
-```
+Follow [service architecture](../service-architecture/SKILL.md), [clean code / SOLID](../clean-code-solid/SKILL.md), [package design](../package-design/SKILL.md) and the target service's business skill. Current packages/names may be corrected; layer responsibilities matter more than matching the current folder tree. Service folders are build roots; root `src/` is legacy scaffold. Inspect that service's POM, callers and tests before choosing imports or patterns.
 
-## Controller Layer
-- Handles HTTP: parsing requests, validating input (`@Valid`), returning responses
-- Calls ONE service method per endpoint — no orchestration in controllers
-- Never returns `@Entity` classes directly — always map to response DTOs
-- Never injects `@Repository` — always goes through a `@Service`
-- Exception handling via `@ControllerAdvice`, never try/catch in controllers
+## One consistent dependency rule
 
-```java
-// ✅ GOOD
-@PostMapping("/orders")
-public ResponseEntity<OrderResponse> createOrder(@Valid @RequestBody CreateOrderRequest request) {
-    Order order = orderService.createOrder(request);
-    return ResponseEntity.status(HttpStatus.CREATED).body(OrderResponse.from(order));
-}
+- Web/messaging adapters translate transport input to application commands and output to DTOs.
+- Application use cases authorize the actor, load state, orchestrate domain behavior and own local transaction boundaries.
+- Domain objects protect business invariants and valid state transitions. Application services do not duplicate those rules.
+- Persistence/external adapters implement application-owned ports. Do not inject Spring Data repositories, Feign clients or Socket.IO servers into a hexagonal use case.
+- For an intentionally simple layered CRUD module, direct service-to-repository access is acceptable. Do not introduce interface/implementation pairs for every class merely to imitate hexagonal packaging.
 
-// ❌ BAD — business logic in controller
-@PostMapping("/orders")
-public ResponseEntity<Order> createOrder(@RequestBody CreateOrderRequest request) {
-    if (request.getItems().isEmpty()) throw new RuntimeException("No items");
-    Order order = orderRepository.save(new Order(request)); // direct repo access
-    return ResponseEntity.ok(order); // returning entity
-}
-```
+## Web boundary
 
-## Service Layer
-- Contains all business logic, validation rules, and orchestration
-- `@Transactional` lives here, not in controllers or repositories
-- Constructor injection only — never `@Autowired` field injection
-- One service per aggregate root (OrderService, not OrderAndPaymentService)
-- Returns domain objects or DTOs — never `HttpServletRequest` / `HttpServletResponse`
-- Retries and concurrency caps on service methods via Framework 7's `@Retryable` / `@ConcurrencyLimit`
-  (enable with `@EnableResilientMethods`) — no spring-retry dependency
+- Controllers stay thin: parse, `@Valid`, map to command, call use case, map result. Never return persistence entities or password-bearing domain objects.
+- Request types must not become domain factory parameters. Map request → application command → domain arguments.
+- Separate self-service updates from administrative role/permission updates. Never accept owner identity or authorities as trusted client input.
+- UUID opacity is not authorization. Check ownership/role inside the use case or an access policy shared by entry points.
+- Use the existing `ApiResponse.success/error` and `ErrorCode` contract. Do not silently introduce `ok()`, a new envelope or a second version prefix.
+- Centralize HTTP exception mapping; do not swallow failures. A transport-specific catch is appropriate when translating an external protocol, not forbidden categorically.
 
-```java
-// ✅ GOOD
-@Service
-@RequiredArgsConstructor
-public class OrderService {
-    private final OrderRepository orderRepository;
-    private final InventoryService inventoryService;
+## Application boundary
 
-    @Transactional
-    public Order createOrder(CreateOrderRequest request) {
-        inventoryService.reserve(request.getItems());
-        Order order = Order.from(request);
-        return orderRepository.save(order);
-    }
-}
+- Constructor injection; focused use cases rather than a god service or arbitrary one-service-per-entity rules.
+- Prefer commands/results independent of Servlet, MultipartFile, Spring Resource, provider SDK and socket types. Translate streaming uploads in the web adapter with explicit stream lifecycle/size metadata when changing that flow.
+- Mapping may use static factories or dedicated mappers; choose by complexity, not a requirement that every mapping needs a bean or stream.
+- Name ports by capability (`CurrentUserPort`, `EmailPort`, `MessageDeliveryPort`), not implementation technology.
+- Only retry operations whose effects are safe; use bounded policies and fresh transactions. Never retry every service method by default.
 
-// ❌ BAD — field injection, HTTP concern in service
-@Service
-public class OrderService {
-    @Autowired private OrderRepository orderRepository;
+## Configuration and clean code
 
-    public ResponseEntity<Order> createOrder(...) { ... } // HTTP type in service
-}
-```
+- Configuration is a composition root and may wire application beans. Business decisions do not belong in configuration.
+- Prefer validated `@ConfigurationProperties` for related settings. Reuse Boot-managed JSON/HTTP components; verify Jackson 2 versus 3 at actual dependency boundaries.
+- Remove copy-paste routes/error codes, unused dependencies and misleading package declarations in touched code. Do not turn cleanup into unrelated migrations.
+- Log operation IDs and outcomes, not tokens, passwords, provider keys or message bodies.
 
-## Repository Layer
-- Extends `JpaRepository<Entity, ID>` or `CrudRepository`
-- Custom queries via `@Query` or query derivation — no raw SQL unless unavoidable
-- Returns entities or Spring Data Projections — never raw `Object[]`
-- No business logic — pure data access
+## Acceptance
 
-## DTOs
-- Separate Request / Response DTOs — never use the same class for both
-- Validation annotations (`@NotNull`, `@Size`, etc.) on Request DTOs only
-- Static factory method `ResponseDto.from(Entity entity)` for mapping
-- Use records for immutable DTOs (Java 16+)
+Show the path adapter → use case → domain/port → adapter, actor policy, transaction owner and failure outcome. Add behavioral tests at the lowest level that proves each guarantee; security and database semantics require more than mocked happy paths.
 
-```java
-// ✅ GOOD
-public record OrderResponse(UUID id, String status, List<LineItemResponse> items) {
-    public static OrderResponse from(Order order) {
-        return new OrderResponse(order.getId(), order.getStatus().name(),
-            order.getItems().stream().map(LineItemResponse::from).toList());
-    }
-}
-```
-
-## Mapper Pattern
-- Keep mapping logic out of controllers and services — use dedicated mapper classes or static factory methods
-- Mapper is a plain class or utility — not a Spring bean unless it needs injected dependencies
-- Entity → Response DTO: static method on the response DTO (`OrderResponse.from(order)`)
-- Request DTO → Entity: static factory on the entity (`Order.from(request)`) or a mapper class
-- Collection mapping: use `.stream().map(OrderResponse::from).toList()` — never manual loops
-
-```java
-// ✅ GOOD — dedicated mapper for complex mappings
-public class OrderMapper {
-
-    public static OrderResponse toResponse(Order order) {
-        return new OrderResponse(
-            order.getId(),
-            order.getStatus().name(),
-            order.getItems().stream().map(OrderMapper::toLineItem).toList(),
-            order.getCreatedAt()
-        );
-    }
-
-    public static Order toEntity(CreateOrderRequest request, User user) {
-        Order order = Order.create(request.customerEmail(), user);
-        request.items().forEach(item ->
-            order.addItem(item.productId(), item.quantity()));
-        return order;
-    }
-
-    private static LineItemResponse toLineItem(OrderItem item) {
-        return new LineItemResponse(item.getProductId(), item.getQuantity(), item.getPrice());
-    }
-}
-```
-
-## Configuration Layer
-- `@Configuration` classes live in a `config/` package — never in `service/` or `controller/`
-- Configuration never imports service or controller classes
-- Use `@ConfigurationProperties` for type-safe config — never raw `@Value` for groups of related settings
-- Bean definitions for infrastructure concerns only (RestClient, JsonMapper, SecurityFilterChain)
-
-## Cross-Cutting Concerns
-- Logging: use `@Slf4j` — never `System.out.println`
-- Validation: `@Valid` on controller parameters, custom validators as `@Component`
-- Exception handling: single `@RestControllerAdvice` class, never try/catch in controllers
-- Auditing: `@CreatedDate` / `@LastModifiedDate` with `@EnableJpaAuditing`
-
-## Gotchas
-- Agent tends to put `@Transactional` on controllers — move it to services
-- Agent uses `@Autowired` field injection — always use constructor injection (`@RequiredArgsConstructor`)
-- Agent returns `List<Entity>` from controllers — always map to `List<ResponseDto>`
-- Agent creates `OrderAndInventoryService` god classes — split by aggregate
-- Agent puts mapping logic inside controllers — extract to mapper class or DTO factory method
-- Agent creates `@Configuration` classes that depend on `@Service` beans — configuration should only wire infrastructure
-- Agent defines an `ObjectMapper` bean to customize JSON — Boot 4 uses Jackson 3 (`tools.jackson`): define `JsonMapper` beans, and `@JsonComponent` is now `@JacksonComponent`
-- Agent adds spring-retry for service-level retries — built into Framework 7 (`@Retryable`, `@EnableResilientMethods`)
+Existing Java examples/templates are illustrative single-database sketches, not drop-in project code. In particular, an inventory call in an old example participates in the order transaction **only if it really uses the same database/transaction manager**. Remote inventory needs durable coordination; see [transactions](../transactional-patterns/SKILL.md).

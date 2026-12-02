@@ -10,8 +10,12 @@ import com.abug.identity.domain.User;
 import com.abug.identity.infrastructure.configuration.JwtProperties;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
-import com.nimbusds.jose.crypto.MACSigner;
-import com.nimbusds.jose.crypto.MACVerifier;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.crypto.RSASSAVerifier;
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
+import com.abug.identity.infrastructure.configuration.JwtKeyProvider;
+import static org.mockito.Mockito.mock;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,14 +45,20 @@ class JwtServiceTest {
     private InvalidatedTokenRepository invalidatedTokenRepository;
 
     private JwtService jwtService;
+    private RSAKey key;
+    private RSAKey otherKey;
     private User user;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
+        key = new RSAKeyGenerator(2048).keyID("identity-test").generate();
+        otherKey = new RSAKeyGenerator(2048).generate();
+        JwtKeyProvider provider = mock(JwtKeyProvider.class);
+        org.mockito.Mockito.lenient().when(provider.signingKey()).thenReturn(key);
         jwtService = new JwtService(
                 invalidatedTokenRepository,
                 new JwtScopeBuilder(),
-                new JwtProperties(SIGNER_KEY, 3600L, 7200L));
+                new JwtProperties(null, null, "identity-test", "abug.com", "order-system", 3600L, 7200L), provider);
         user = IdentityFixtures.aUser();
     }
 
@@ -59,10 +69,12 @@ class JwtServiceTest {
 
         // Then
         SignedJWT parsed = SignedJWT.parse(token);
-        assertThat(parsed.getHeader().getAlgorithm()).isEqualTo(JWSAlgorithm.HS512);
-        assertThat(parsed.verify(new MACVerifier(SIGNER_KEY))).isTrue();
+        assertThat(parsed.getHeader().getAlgorithm()).isEqualTo(JWSAlgorithm.RS256);
+        assertThat(parsed.verify(new RSASSAVerifier(key.toRSAPublicKey()))).isTrue();
         assertThat(parsed.getJWTClaimsSet().getSubject()).isEqualTo(user.getId().toString());
         assertThat(parsed.getJWTClaimsSet().getIssuer()).isEqualTo("abug.com");
+        assertThat(parsed.getJWTClaimsSet().getAudience()).containsExactly("order-system");
+        assertThat(parsed.getHeader().getKeyID()).isEqualTo("identity-test");
         assertThat(UUID.fromString(parsed.getJWTClaimsSet().getJWTID())).isNotNull();
         assertThat(parsed.getJWTClaimsSet().getStringClaim("scope").split(" "))
                 .containsExactlyInAnyOrder("ROLE_USER", "READ_PROFILE");
@@ -162,17 +174,61 @@ class JwtServiceTest {
         verifyNoInteractions(invalidatedTokenRepository);
     }
 
+    @Test
+    void verifyToken_whenHs512TokenSupplied_shouldRejectLegacyAlgorithm() throws Exception {
+        SignedJWT token = new SignedJWT(new JWSHeader(JWSAlgorithm.HS512),
+                new JWTClaimsSet.Builder().subject(user.getId().toString()).build());
+        token.sign(new com.nimbusds.jose.crypto.MACSigner(SIGNER_KEY));
+        assertThatThrownBy(() -> jwtService.verifyToken(token.serialize(), false)).isInstanceOf(AppException.class);
+        verifyNoInteractions(invalidatedTokenRepository);
+    }
+
+    @Test
+    void verifyToken_whenTrustOrRequiredClaimsInvalid_shouldRejectBeforeRevocationLookup() throws Exception {
+        Instant now = Instant.now();
+        JWTClaimsSet valid = SignedJWT.parse(createToken(now.minusSeconds(60), now.plusSeconds(3600), SIGNER_KEY))
+                .getJWTClaimsSet();
+        for (JWTClaimsSet claims : java.util.List.of(
+                new JWTClaimsSet.Builder(valid).issuer("untrusted.example").build(),
+                new JWTClaimsSet.Builder(valid).audience("another-service").build(),
+                new JWTClaimsSet.Builder(valid).subject(null).build(),
+                new JWTClaimsSet.Builder(valid).subject("not-a-uuid").build(),
+                new JWTClaimsSet.Builder(valid).jwtID(null).build(),
+                new JWTClaimsSet.Builder(valid).issueTime(null).build(),
+                new JWTClaimsSet.Builder(valid).expirationTime(null).build(),
+                new JWTClaimsSet.Builder(valid).claim("scope", null).build(),
+                new JWTClaimsSet.Builder(valid).issueTime(Date.from(now.plusSeconds(60))).build(),
+                new JWTClaimsSet.Builder(valid).notBeforeTime(Date.from(now.plusSeconds(60))).build())) {
+            SignedJWT token = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("identity-test").build(), claims);
+            token.sign(new RSASSASigner(key));
+            assertThatThrownBy(() -> jwtService.verifyToken(token.serialize(), false)).isInstanceOf(AppException.class);
+            assertThatThrownBy(() -> jwtService.verifyToken(token.serialize(), true)).isInstanceOf(AppException.class);
+        }
+        verifyNoInteractions(invalidatedTokenRepository);
+    }
+
+    @Test
+    void verifyToken_whenKidUnknown_shouldReject() throws Exception {
+        var claims = SignedJWT.parse(createToken(Instant.now().minusSeconds(60), Instant.now().plusSeconds(3600), SIGNER_KEY)).getJWTClaimsSet();
+        SignedJWT token = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("unknown").build(), claims);
+        token.sign(new RSASSASigner(key));
+        assertThatThrownBy(() -> jwtService.verifyToken(token.serialize(), false)).isInstanceOf(AppException.class);
+        verifyNoInteractions(invalidatedTokenRepository);
+    }
+
     private String createToken(Instant issuedAt, Instant expiresAt, String signerKey) throws Exception {
         SignedJWT jwt = new SignedJWT(
-                new JWSHeader(JWSAlgorithm.HS512),
+                new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("identity-test").build(),
                 new JWTClaimsSet.Builder()
                         .subject(user.getId().toString())
                         .issuer("abug.com")
+                        .audience("order-system")
+                        .claim("scope", "ROLE_USER")
                         .issueTime(Date.from(issuedAt))
                         .expirationTime(Date.from(expiresAt))
                         .jwtID(TOKEN_ID)
                         .build());
-        jwt.sign(new MACSigner(signerKey));
+        jwt.sign(new RSASSASigner(SIGNER_KEY.equals(signerKey) ? key : otherKey));
         return jwt.serialize();
     }
 }

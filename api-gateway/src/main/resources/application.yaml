@@ -2,6 +2,10 @@ server:
   port: 8888
 app:
   api-prefix: /api/v1
+jwt:
+  issuer: ${JWT_ISSUER:abug.com}
+  audience: ${JWT_AUDIENCE:order-system}
+  jwks-uri: ${JWT_JWKS_URI:http://localhost:8080/identity/oauth2/jwks}
 spring:
   application:
     name: api-gateway

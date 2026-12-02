@@ -13,6 +13,16 @@ Spring Boot 4 manages Jakarta Persistence 3.2, Jakarta Validation 3.1, and Hiber
 Boot dependency management and import `jakarta.persistence.*` / `jakarta.validation.*`. Do not add
 explicit Hibernate, JPA, or Validator versions unless the project has a deliberate override policy.
 
+## OrderSystem persistence boundary
+
+Read [service architecture](../service-architecture/SKILL.md). JPA rules apply to relational services, not MongoDB File/Chat or reactive Gateway. In services with separate domain and entity classes, keep JPA annotations in infrastructure and propagate version/timestamps through every mapper/reconstitution path. Test load → modify → save and concurrent stale writes; an `@Version` field that is discarded during mapping does not provide the intended concurrency contract.
+
+- Native SQL is appropriate for atomic inbox inserts and `FOR UPDATE SKIP LOCKED`; execute it against PostgreSQL in tests. Mocked repository tests cannot detect syntax errors or missing server defaults.
+- Migration schema must define the actual uniqueness, NOT NULL/check constraints, indexes and timestamps used by native inserts; ORM-generated creation timestamps do not populate native SQL inserts automatically.
+- Guard update transitions with expected state/version/lease owner and check affected rows. Preserve lock scope until the claim/state update commits.
+- Require a schema migration for structural changes; do not present local `ddl-auto` as a production migration plan.
+- Avoid constraints based only on check-then-insert. Keep friendly prechecks if useful, but rely on the database for concurrency.
+
 ## Entity Model Rules
 
 Use an `@Entity` only for persistent state with identity and lifecycle. Use records for DTOs,

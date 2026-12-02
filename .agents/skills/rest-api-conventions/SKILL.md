@@ -2,11 +2,22 @@
 name: rest-api-conventions
 description: >
   Use when generating REST controllers, DTOs, success response contracts, pagination, HTTP status
-  mapping, or API versioning. For RFC 9457 exception and error response formatting, use
-  problem-details-rfc9457 unless the project explicitly requires a legacy error envelope.
+  mapping, validation, route rewriting or API versioning. Preserve OrderSystem response/error
+  contracts; do not introduce RFC 9457 or a new versioning mechanism without a migration request.
 ---
 
 # REST API Conventions
+
+## OrderSystem routing and safety
+
+Read [service architecture](../service-architecture/SKILL.md). Public URLs are Gateway `/api/v1/{service}/...`; service controllers use their existing local route/context path. Inspect `StripPrefix`, service context paths and integration tests before editing. Do not enable native API version routing or add `/api/v1` to every controller merely because the generic example below uses it.
+
+- Preserve existing `ApiResponse.success/error`, field names and error codes. Templates are illustrative; do not claim they are compiled/tested in this repo or replace the envelope opportunistically.
+- Apply `@Valid` to mutable request bodies and validate commands from non-HTTP entry points. Distinguish absent optional fields from explicit resets; never hash a null password on a general profile update.
+- Every object-ID endpoint requires an owner/membership/admin policy. Admin-only authority changes use a separate command/route from self-service updates.
+- Public read access must be intentional per resource classification. No unauthenticated arbitrary email sending. Carrier/payment webhooks are public only at transport level and require provider authentication/signature verification.
+- Bound history/search/list sizes. Cursor pagination needs a stable timestamp + ID tie-breaker and matching index.
+- File requests need size/type limits, sanitized metadata, safe Content-Disposition and `nosniff`; Content-Type is client input, not proof of content. Stream downloads rather than buffering entire files.
 
 ## Project Contract
 
@@ -179,7 +190,7 @@ spring:
         max-page-size: 100   # requests above this are silently clamped
 ```
 
-The compiled [PageResponse](templates/PageResponse.java) fixes the JSON pagination contract.
+The illustrative [PageResponse](templates/PageResponse.java) defines one possible JSON pagination contract; adapt and compile it in the target service before use.
 Mapping entities to DTOs alone does not stabilize Spring Data `PageImpl` serialization.
 Spring Data's `org.springframework.data.web.PagedModel` is another option when its shape fits
 the API. Validate sort fields against an allowlist and add an ID tie-breaker to non-unique sorts.

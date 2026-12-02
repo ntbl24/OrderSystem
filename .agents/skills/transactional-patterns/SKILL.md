@@ -3,10 +3,16 @@ name: transactional-patterns
 description: >
   Use when defining or debugging Spring Boot 4 database transaction boundaries, rollback,
   propagation, optimistic-lock retries, or commit-bound events. For duplicate HTTP
-  commands use idempotency-patterns; for reactive transactions use webflux-reactive-patterns.
+  commands use idempotency-patterns. Do not apply imperative transaction assumptions to reactive Gateway code.
 ---
 
 # Transactional Patterns
+
+## OrderSystem guardrails
+
+Read [service architecture](../service-architecture/SKILL.md). Notification's claim → provider send → result split is the right shape, but requires valid native SQL, a wired result port, leases and recovery. A claim transaction must commit before HTTP sending; stale completions must be fenced by lease token/version.
+
+File bytes + Mongo metadata, profile avatar upload + profile row, and order + remote inventory are separate resources. Plan cleanup, durable intent or reconciliation; adding `@Transactional` does not roll them all back. Mongo multi-document transactions require verified infrastructure, not just the annotation. Test durable outcomes after process interruption and inspect conditional-update row counts.
 
 ## Establish the boundary
 
@@ -17,8 +23,7 @@ description: >
 - Default propagation is `REQUIRED` — joins existing transaction or creates one
 - Use `readOnly = true` for appropriate read units of work. It is an optimization hint,
   not write prevention, authorization or automatic routing to a read replica.
-- Keep existing architecture and transaction-manager choices. A local database transaction
-  does not make writes to another database or an HTTP provider atomic.
+- Inspect existing architecture and transaction-manager choices; correct boundaries when justified rather than freezing current structure. Any manager/propagation change must account for every participating resource and caller. A local database transaction does not make writes to another database or an HTTP provider atomic.
 
 The snippets below are illustrative; domain classes and imports come from the application.
 Adapt the [service template](templates/TransactionalOrderService.java) and compare the
@@ -33,7 +38,7 @@ public class OrderService {
 
     @Transactional // overrides readOnly for writes
     public Order createOrder(CreateOrderRequest request) {
-        inventoryService.reserve(request.items()); // participates in same TX
+        inventoryService.reserve(request.items()); // ONLY if local and using the same transaction manager; not HTTP
         return orderRepository.save(Order.from(request));
     }
 
@@ -177,8 +182,7 @@ needs a fresh transaction. Retrying inside the failed transaction re-runs code i
 rollback-only. For hot write paths, `@ConcurrencyLimit(10)` (same package) caps concurrent invocations
 instead of letting contention turn into retry storms.
 
-Use the [version-specific retry guidance](../resilience-retry/SKILL.md) for dependencies
-and annotation imports. A retrying facade must not already hold a transaction that each
+Verify retry dependencies, annotation imports and available attributes against the target service's resolved Framework version. A retrying facade must not already hold a transaction that each
 attempt's `REQUIRED` method would join.
 
 ## Distributed Transactions (Saga Pattern)

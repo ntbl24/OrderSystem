@@ -30,7 +30,7 @@ public class SocketHandler {
         IdentityPort.Snapshot introspected = identityPort.introspect(token);
 
         if(introspected.valid()){
-            log.info("Client connected: {}, {}", client.getSessionId(), token);
+            log.info("Client connected: {}", client.getSessionId());
             CreateWebSocketSessionCommand command = new CreateWebSocketSessionCommand(client.getSessionId().toString(), introspected.userId());
             createSessionUseCase.create(command);
         } else {

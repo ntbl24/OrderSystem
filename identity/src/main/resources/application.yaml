@@ -19,7 +19,12 @@ spring:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
 jwt:
-  signerKey: "1TjXchw5FloESb63Kc+DFhTARvpWL4jUGCwfGWxuG5SIf/1y/LgJxHnMqaF6A/ij"
+  # External PKCS#8 private PEM and X.509 public PEM, e.g. file:/run/secrets/jwt-private.pem
+  private-key-location: ${JWT_PRIVATE_KEY_LOCATION}
+  public-key-location: ${JWT_PUBLIC_KEY_LOCATION}
+  key-id: ${JWT_KEY_ID}
+  issuer: ${JWT_ISSUER:abug.com}
+  audience: ${JWT_AUDIENCE:order-system}
   valid-duration: 3600
   refresh-duration: 3600
 logging:

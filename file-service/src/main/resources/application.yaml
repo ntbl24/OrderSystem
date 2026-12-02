@@ -20,3 +20,8 @@ logging:
   level:
     org.springframework.web.servlet.DispatcherServlet: DEBUG
 
+# Public verification settings only; no signing secret is distributed to resource servers.
+jwt:
+  issuer: ${JWT_ISSUER:abug.com}
+  audience: ${JWT_AUDIENCE:order-system}
+  jwks-uri: ${JWT_JWKS_URI:http://localhost:8080/identity/oauth2/jwks}

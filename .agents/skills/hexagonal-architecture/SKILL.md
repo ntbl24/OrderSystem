@@ -1,163 +1,51 @@
 ---
 name: hexagonal-architecture
-description: >
-  Use when the project follows hexagonal (ports & adapters) architecture. Prevents domain
-  code from depending on Spring or JPA. Use when you see packages like domain/, application/,
-  infrastructure/, or adapters/ in the project structure.
+description: Use when evolving OrderSystem application/domain/infrastructure boundaries, ports, use cases or adapters. Keep dependencies inward and choose abstraction by business capability rather than generating boilerplate.
 ---
 
-# Hexagonal Architecture
+# Ports and adapters
 
-## Package Structure
+Read [service architecture](../service-architecture/SKILL.md), [package design](../package-design/SKILL.md) and [clean code / SOLID](../clean-code-solid/SKILL.md). Preserve correct external/data contracts by default, not existing folder names. Refactor internal structure when it improves cohesion/dependency direction; plan explicit migration for intentional contract changes.
 
-```
-src/main/java/com/example/
-├── domain/                     ← Pure Java. Zero framework dependencies.
-│   ├── model/                  ← Entities, value objects, aggregates
-│   └── service/                ← Domain services (pure business logic)
-├── application/                ← Orchestrates use cases. Spring allowed here.
-│   ├── port/
-│   │   ├── in/                 ← Use case interfaces (driving ports)
-│   │   └── out/                ← Repository/external interfaces (driven ports)
-│   └── usecase/                ← @Service implementations of domain ports
-└── infrastructure/             ← All framework/DB/HTTP details
-    ├── persistence/            ← JPA adapters implementing out ports
-    ├── web/                    ← REST controllers (driving adapters)
-    └── external/               ← HTTP clients, messaging adapters
+## Dependency direction
+
+```text
+infrastructure/web, messaging, scheduling → application/port/in
+application/usecase → domain + application/port/out
+infrastructure/persistence, external, security → application/port/out + domain
 ```
 
-## Domain Layer — Zero Spring
+- `domain/`: business behavior, immutable IDs/value objects, transition guards; no Spring/JPA/Mongo/HTTP/provider dependencies.
+- Recommended default: `application/port/in/` for use cases and `application/port/out/` for capabilities they consume. A cohesive `application/usecase` package or a domain-owned repository contract is also valid when dependency/ownership semantics justify it. Avoid naming-driven moves; interface types must not pull transport/framework details inward.
+- `application/usecase/`: Spring services and local transaction boundaries are allowed. Domain policy remains framework-free.
+- `infrastructure/`: controllers/listeners/workers, repository implementations, JPA entities/Mongo documents, security context readers, provider clients, socket delivery, configuration.
+- Keep external/provider DTOs in adapters. Map to application snapshots with explicit missing/timeout/error semantics.
 
-```java
-// domain/model/Order.java — pure Java, no annotations
-public class Order {
-    private final OrderId id;
-    private final CustomerId customerId;
-    private OrderStatus status;
-    private final List<OrderItem> items;
+## What deserves a port
 
-    private Order(OrderId id, CustomerId customerId) {
-        this.id = id;
-        this.customerId = customerId;
-        this.status = OrderStatus.PENDING;
-        this.items = new ArrayList<>();
-    }
+Use a port at persistence, current actor/clock where determinism matters, remote catalog/profile, storage, signing/verification and message delivery boundaries. A small pure mapper does not need an interface. Keep a cohesive use case interface when command/query separation helps callers; do not proliferate one-method wrappers without a boundary.
 
-    public static Order create(CustomerId customerId) {
-        return new Order(OrderId.generate(), customerId);
-    }
+Examples grounded in this repo:
+- Reuse the `CurrentUserPort` approach; do not read `SecurityContextHolder` inside domain/use cases.
+- File upload currently exposes `MultipartFile` and download exposes `Resource` beyond web. Treat this as boundary debt, not the template for new ports. Prefer a bounded stream/metadata command and adapter-owned HTTP resource mapping.
+- Chat's `SendMessageService` currently injects `SocketIOServer` and a concrete delivery service is called from message creation. Evolve to `MessageDeliveryPort` implemented in infrastructure; do not clone that dependency direction.
+- Use application read models rather than whole mutable aggregates in websocket payloads and persistence documents when evolving those mappings.
 
-    public void addItem(ProductId productId, int quantity, Money price) {
-        if (status != OrderStatus.PENDING)
-            throw new OrderNotModifiableException(id);
-        items.add(new OrderItem(productId, quantity, price));
-    }
+## Persistence fidelity
 
-    // Getters only — no setters
-}
+Round-trip IDs, version, timestamps and all invariant-bearing state. Reconstitution restores stored state without emitting new events. Creation validates new state. Do not reset a version or regenerate an ID while mapping an update; test stale-write detection against the real store.
 
-// domain/model/OrderId.java — value object
-public record OrderId(UUID value) {
-    public static OrderId generate() { return new OrderId(UUID.randomUUID()); }
-    public static OrderId of(String value) { return new OrderId(UUID.fromString(value)); }
-}
-```
+For MongoDB, single-document atomicity is not a multi-document transaction. Prove replica-set/transaction-manager configuration before claiming transactional guarantees. For JPA, domain models and persistence entities remain separate in services already using that split.
 
-## Ports — Interfaces Only
+## Durable effects
 
-```java
-// domain/port/in/CreateOrderUseCase.java — driving port
-public interface CreateOrderUseCase {
-    Order createOrder(CreateOrderCommand command);
-}
+Local `@Transactional` does not include HTTP, filesystem, Kafka or socket delivery. Required effects need durable intent/outbox, idempotency and recovery; ephemeral socket delivery can be best effort if persisted history is the documented source of truth. See [messaging](../event-driven-messaging/SKILL.md).
 
-// domain/port/in/CreateOrderCommand.java
-public record CreateOrderCommand(CustomerId customerId, List<OrderItemData> items) {}
+## Verification
 
-// domain/port/out/OrderRepository.java — driven port
-public interface OrderRepository {
-    Order save(Order order);
-    Optional<Order> findById(OrderId id);
-    List<Order> findByCustomer(CustomerId customerId);
-}
+- Unit-test use cases through owned ports, and invariants directly without Spring.
+- Adapter tests prove mappings, real database constraints/locks and serialization contracts.
+- Security tests prove direct service access and alternate entry points cannot bypass actor policy.
+- If adding architecture tests, prohibit domain → Spring/JPA/Mongo and application → infrastructure imports. Document existing exceptions instead of pretending the whole repo is already compliant.
 
-// domain/port/out/InventoryPort.java — driven port
-public interface InventoryPort {
-    void reserve(List<OrderItem> items);
-    void release(List<OrderItem> items);
-}
-```
-
-## Application Layer — Use Case Implementation
-
-```java
-// application/usecase/CreateOrderService.java
-@Service  // Spring allowed here
-@RequiredArgsConstructor
-@Transactional
-public class CreateOrderService implements CreateOrderUseCase {
-
-    private final OrderRepository orderRepository;   // domain port (not JPA repo)
-    private final InventoryPort inventoryPort;        // domain port
-
-    @Override
-    public Order createOrder(CreateOrderCommand command) {
-        Order order = Order.create(command.customerId());
-        command.items().forEach(item ->
-            order.addItem(item.productId(), item.quantity(), item.price()));
-        inventoryPort.reserve(order.getItems());
-        return orderRepository.save(order);
-    }
-}
-```
-
-## Infrastructure — Adapters
-
-```java
-// infrastructure/persistence/JpaOrderRepository.java — implements domain port
-@Repository
-@RequiredArgsConstructor
-public class JpaOrderRepository implements OrderRepository {
-
-    private final SpringDataOrderRepository springDataRepo;
-    private final OrderMapper mapper;
-
-    @Override
-    public Order save(Order order) {
-        OrderJpaEntity entity = mapper.toEntity(order);
-        return mapper.toDomain(springDataRepo.save(entity));
-    }
-
-    @Override
-    public Optional<Order> findById(OrderId id) {
-        return springDataRepo.findById(id.value()).map(mapper::toDomain);
-    }
-}
-
-// Separate Spring Data interface — infrastructure detail
-interface SpringDataOrderRepository extends JpaRepository<OrderJpaEntity, UUID> {}
-
-// infrastructure/web/OrderController.java — driving adapter
-@RestController
-@RequestMapping("/api/v1/orders")
-@RequiredArgsConstructor
-public class OrderController {
-
-    private final CreateOrderUseCase createOrderUseCase; // injects use case port
-
-    @PostMapping
-    public ResponseEntity<ApiResponse<OrderResponse>> create(@Valid @RequestBody CreateOrderRequest request) {
-        Order order = createOrderUseCase.createOrder(request.toCommand());
-        return ResponseEntity.status(201).body(ApiResponse.ok(OrderResponse.from(order)));
-    }
-}
-```
-
-## Gotchas
-- Agent imports `jakarta.persistence` in domain classes — domain must be framework-free
-- Agent injects `JpaRepository` directly into use cases — use domain port interfaces
-- Agent puts `@Transactional` on domain services — belongs in application layer
-- Agent mixes driving and driven ports — `port/in` = what app offers, `port/out` = what app needs
-- Agent creates anemic domain with only getters/setters — behavior belongs on domain objects
-- Agent stubs driven ports with `@MockBean` in tests — removed in Boot 4; use `@MockitoBean`
-- Agent puts the adapter's `spring-boot-starter-aop` dependency for port proxies — renamed `spring-boot-starter-aspectj` in Boot 4
+Java files under `examples/` and `templates/` are illustrative fragments, not compiled production templates. Their historical `domain port` naming means an inward-owned interface; choose its location by ownership and dependency direction, not by copying either the example or the current tree. Any inline inventory reservation assumes a shared local transaction; never infer distributed atomicity from it.

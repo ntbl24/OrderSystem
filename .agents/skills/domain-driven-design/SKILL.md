@@ -2,11 +2,22 @@
 name: domain-driven-design
 description: >
   Use when evolving aggregate invariants, value objects or domain events in an existing
-  DDD-style Spring Boot 4 application, or when DDD is explicitly requested. Preserve existing
-  API identifiers and architecture when changing domain behavior.
+  DDD-style Spring Boot 4 application, or when DDD is explicitly requested. Improve domain
+  boundaries from invariants; preserve correct external contracts or plan their migration.
 ---
 
 # Domain-Driven Design
+
+## OrderSystem application
+
+Read [service architecture](../service-architecture/SKILL.md). In services with separate persistence models, keep domain classes framework-free: the `@Entity`/Spring Data event example below applies only to an intentionally JPA-coupled model, not the project's hexagonal domain. Specifications belong in persistence adapters, not application-owned repository contracts.
+
+- Derive invariants from business behavior, not entity names. Use explicit transitions rather than generic setters or `updateStatus(String)`.
+- Creation validates; reconstitution preserves stored IDs/version/timestamps without emitting creation events. Return immutable collection views so callers cannot bypass behavior methods.
+- Keep order, payment and reservation state distinct; monetary values carry currency and exact precision. Inject a clock where expiry/race behavior is tested.
+- Commands from HTTP, Kafka and workers must all respect invariants; validation annotations on one controller are insufficient.
+- Prefer integration facts (`UserRegistered`, `PaymentSucceeded`) over embedding email rendering or provider DTOs into core domain behavior when adding new contracts. Preserve current consumers during migration.
+- Aggregate save and outbox insertion must share the same local transaction. An event collector by itself is not durable publication.
 
 ## Aggregate Rules
 - One repository per aggregate root
@@ -128,7 +139,7 @@ persist an outbox entry with the aggregate change or use a persistent publicatio
 with idempotent consumers and retry/recovery. `@Async` changes execution, not durability.
 Post-commit database writes need a new transaction because the original resources may still
 be bound after completion. See [transaction boundaries](../transactional-patterns/SKILL.md),
-[messaging](../event-driven-messaging/SKILL.md) and [Modulith](../spring-modulith/SKILL.md).
+[messaging](../event-driven-messaging/SKILL.md). Do not introduce a Modulith dependency into independently built services without an explicit architecture decision.
 
 ## Specifications (complex queries)
 

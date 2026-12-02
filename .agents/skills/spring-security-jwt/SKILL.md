@@ -2,11 +2,27 @@
 name: spring-security-jwt
 description: >
   Use when an application issues and validates its own first-party JWT access and refresh tokens,
-  including authentication filters, password encoding, RBAC, and method security. For JWTs issued
-  by Keycloak, Auth0, Okta, Cognito, or another authorization server, use oauth2-resource-server.
+  including existing Nimbus/Resource Server verification, password encoding, RBAC, method security,
+  refresh rotation and trust boundaries. Preserve the current implementation stack.
 ---
 
 # Spring Security — JWT
+
+## OrderSystem precedence and threat boundaries
+
+Read [service architecture](../service-architecture/SKILL.md). This repo already uses Nimbus/Spring OAuth2 Resource Server. **Do not add JJWT or a custom authentication filter just to copy the generic templates below.** Those are alternative single-service sketches, not compiled/tested artifacts of this repository. Preserve the existing `ApiResponse` error contract and actual JWT authority/subject mapping.
+
+- Replace parse-only `CustomJwtDecoder` behavior with real verification: signature, explicit algorithm allowlist, trusted issuer/audience, required subject/jti/time claims and bounded clock skew. Constructing `Jwt` from `SignedJWT.parse` does not validate signature or expiration. Malformed claims must yield controlled 401s, not null-pointer 500s.
+- Verify direct HTTP service calls as well as Gateway access. Socket.IO is a separate listener with its own authentication, origin, session-expiry/revocation and disconnect policy.
+- Separate self updates/password changes from admin role/permission commands; enforce owner/admin policy before mutation in every entry point. Prevent authority mass assignment and test with a different user's ID.
+- Never log bearer tokens, including handshake URL query tokens; prefer supported protected authentication transport and redact proxy/application logs. Protect handshake introspection failures by disconnecting, not accepting an anonymous session.
+- Refresh rotation must atomically consume a token/family once; two simultaneous refreshes must not both succeed. Keep revocation until the maximum acceptance horizon (including the refresh window), not only access-token `exp`.
+- Existing first-party refresh semantics need an explicit compatibility migration before introducing separate token types. Do not silently break clients while fixing validation.
+- Account deletion/disable and role changes need a documented current-state/revocation policy. Expiry/signature alone does not ensure current authorization.
+- Internal APIs and arbitrary email sending require authenticated capability-specific callers; a URL named `internal` is not protection. Deny by default and minimize public route matchers by method/path.
+- Select BCrypt cost by measured deployment latency/throughput and policy, not a universal magic number. Configure stateless behavior for bearer APIs; disable CSRF only when credentials are not automatically attached by browsers.
+
+The external-provider/extra-skill references in generic descriptions below are not installed skills here. Inspect the actual issuer contract and Spring Resource Server facilities rather than assuming those skills exist.
 
 Spring Boot 4.x ships **Spring Security 7**: the lambda DSL is the *only* style — `and()`,
 `authorizeRequests()`, `antMatchers()`, and `WebSecurityConfigurerAdapter` no longer exist, and
@@ -41,7 +57,7 @@ Spring Boot 4.x ships **Spring Security 7**: the lambda DSL is the *only* style 
 
 ## Security configuration
 
-Use the compiled [SecurityConfig](templates/SecurityConfig.java) with the filter and service below.
+The illustrative [SecurityConfig](templates/SecurityConfig.java) is for an alternative custom-filter design, not the default for this repo.
 It uses the lambda DSL, stateless bearer authentication, role rules, JSON 401/403 handlers and
 disabled servlet registration for the security-chain filter. Bean method injection avoids
 constructor cycles between the configuration and its own AuthenticationProvider bean.
@@ -50,8 +66,8 @@ keep CSRF protection when browsers send authentication cookies automatically.
 
 ## JWT implementation
 
-Use the tested [JwtService](templates/JwtService.java) and
-[JwtAuthenticationFilter](templates/JwtAuthenticationFilter.java) templates together.
+The illustrative [JwtService](templates/JwtService.java) and
+[JwtAuthenticationFilter](templates/JwtAuthenticationFilter.java) templates form a separate custom-filter example; do not copy them over the existing Resource Server design.
 The configuration keys are `app.jwt.secret`, `app.jwt.access-token-expiration`, and
 `app.jwt.refresh-token-expiration` (durations in milliseconds).
 
@@ -150,7 +166,7 @@ token (for example, with a hashed token-family record in a database or Redis).
 - Agent uses `SessionCreationPolicy.IF_REQUIRED` — must be `STATELESS` for JWT
 - Agent validates only signature and expiry — the bearer filter must accept `type=access` tokens only; refresh tokens belong to a separate refresh endpoint
 - Agent forgets `@EnableMethodSecurity` for `@PreAuthorize` to work
-- Agent uses BCrypt strength < 10 — use 12 for production
+- Agent chooses BCrypt cost without measurement — benchmark latency/throughput against deployment policy; do not lower cost just to make tests faster.
 - Agent puts token validation logic in controller — belongs in filter
 - Agent puts refresh tokens in localStorage examples — recommend httpOnly cookies or secure storage; refresh tokens are long-lived credentials
 - Agent tests security with `@MockBean`/`@SpyBean` — removed in Boot 4; use `@MockitoBean`/`@MockitoSpyBean`, and add `@AutoConfigureMockMvc` — `@SpringBootTest` no longer provides `MockMvc` on its own

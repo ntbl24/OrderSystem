@@ -29,3 +29,7 @@ target-maven/
 .env.*
 !.env.example
 .idea/
+
+# Local JWT signing material (provision outside the repository in production)
+/secrets/
+*.private.pem
