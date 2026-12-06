@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: catalog-service
+  datasource:
+    url: "${CATALOG_DB_URL:jdbc:postgresql://localhost:5432/catalog}"
+    username: "root"
+    password: "root"
+  jpa:
+    hibernate:
+      ddl-auto: update
+  data:
+    web:
+      pageable:
+        default-page-size: 20
+        max-page-size: 100
+  kafka:
+    bootstrap-servers: "${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}"
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+server:
+  port: 8090
+  servlet:
+    context-path: /catalog
+
+catalog:
+  outbox:
+    poll-interval: "${CATALOG_OUTBOX_POLL_INTERVAL:3000}"
+
+jwt:
+  issuer: ${JWT_ISSUER:abug.com}
+  audience: ${JWT_AUDIENCE:order-system}
+  jwks-uri: ${JWT_JWKS_URI:http://localhost:8080/identity/oauth2/jwks}
