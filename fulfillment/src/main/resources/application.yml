@@ -1,0 +1,14 @@
+spring:
+  application:
+    name: fulfillment-service
+  datasource:
+    url: "${FULFILLMENT_DB_URL:jdbc:postgresql://localhost:5432/fulfillment}"
+    username: "root"
+    password: "root"
+  jpa:
+    hibernate:
+      ddl-auto: update
+server:
+  port: 8085
+  servlet:
+    context-path: /fulfillment

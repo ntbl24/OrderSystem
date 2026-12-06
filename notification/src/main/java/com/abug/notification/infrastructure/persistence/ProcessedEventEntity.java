@@ -50,5 +50,6 @@ public class ProcessedEventEntity {
         this.body = body;
         this.status = status;
         this.processAt = processAt;
+        this.createdAt = Instant.now();
     }
 }

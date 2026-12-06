@@ -20,16 +20,22 @@ spring:
               - Path=${app.api-prefix}/identity/**
             filters:
               - StripPrefix=2
-          - id: product-service
-            uri: http://localhost:8081
-            predicates:
-              - Path=${app.api-prefix}/product/**
-            filters:
-              - StripPrefix=2
           - id: cart-service
             uri: http://localhost:8082
             predicates:
               - Path=${app.api-prefix}/cart/**
+            filters:
+              - StripPrefix=2
+          - id: catalog-service
+            uri: http://localhost:8090
+            predicates:
+              - Path=${app.api-prefix}/catalog/**
+            filters:
+              - StripPrefix=2
+          - id: inventory-service
+            uri: http://localhost:8091
+            predicates:
+              - Path=${app.api-prefix}/inventory/**
             filters:
               - StripPrefix=2
           - id: order-service
@@ -44,10 +50,10 @@ spring:
               - Path=${app.api-prefix}/payment/**
             filters:
               - StripPrefix=2
-          - id: shipment-service
+          - id: fulfillment-service
             uri: http://localhost:8085
             predicates:
-              - Path=${app.api-prefix}/shipment/**
+              - Path=${app.api-prefix}/fulfillment/**
             filters:
               - StripPrefix=2
           - id: notification-service
@@ -62,10 +68,10 @@ spring:
               - Path=${app.api-prefix}/file/**
             filters:
               - StripPrefix=2
-          - id: profile-service
+          - id: customer-service
             uri: http://localhost:8089
             predicates:
-              - Path=${app.api-prefix}/profile/**
+              - Path=${app.api-prefix}/customer/**
             filters:
               - StripPrefix=2
           - id: chat-service
@@ -81,8 +87,6 @@ springdoc:
       - name: Identity Service
         url: /api/v1/identity/v3/api-docs
 
-      - name: Product Service
-        url: /api/v1/product/v3/api-docs
 
       - name: Cart Service
         url: /api/v1/cart/v3/api-docs
@@ -93,8 +97,14 @@ springdoc:
       - name: Payment Service
         url: /api/v1/payment/v3/api-docs
 
-      - name: Shipment Service
-        url: /api/v1/shipment/v3/api-docs
+      - name: Catalog Service
+        url: /api/v1/catalog/v3/api-docs
+
+      - name: Inventory Service
+        url: /api/v1/inventory/v3/api-docs
+
+      - name: Fulfillment Service
+        url: /api/v1/fulfillment/v3/api-docs
 
       - name: Notification Service
         url: /api/v1/notification/v3/api-docs
@@ -102,8 +112,8 @@ springdoc:
       - name: File Service
         url: /api/v1/file/v3/api-docs
 
-      - name: Profile Service
-        url: /api/v1/profile/v3/api-docs
+      - name: Customer Service
+        url: /api/v1/customer/v3/api-docs
 
       - name: Chat Service
         url: /api/v1/chat/v3/api-docs

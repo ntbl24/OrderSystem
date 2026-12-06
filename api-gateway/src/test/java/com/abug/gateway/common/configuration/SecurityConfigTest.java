@@ -62,9 +62,11 @@ class SecurityConfigTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"/identity/auth/token", "/identity/auth/refresh", "/identity/auth/logout",
-            "/identity/auth/introspect", "/identity/users/registration", "/notification/email/send",
-            "/identity/oauth2/jwks", "/file/media/download/avatar", "/product/v3/api-docs",
-            "/product/v3/api-docs/swagger-config", "/product/swagger-ui/index.html", "/product/swagger-ui.html"})
+            "/identity/auth/introspect", "/identity/users/registration",
+            "/identity/oauth2/jwks", "/file/media/download/avatar", "/catalog/v3/api-docs",
+            "/catalog/v3/api-docs/swagger-config", "/catalog/swagger-ui/index.html", "/catalog/swagger-ui.html",
+            "/inventory/v3/api-docs", "/inventory/v3/api-docs/swagger-config",
+            "/inventory/swagger-ui/index.html", "/inventory/swagger-ui.html"})
     void publicRoutesDoNotNeedAuthentication(String path) {
         var exchange = MockServerWebExchange.from(MockServerHttpRequest.method(HttpMethod.POST, "/api/v1" + path));
         var reached = new AtomicBoolean();

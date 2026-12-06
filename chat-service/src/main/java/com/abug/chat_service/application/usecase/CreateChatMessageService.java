@@ -8,7 +8,7 @@ import com.abug.chat_service.application.port.in.command.SendMessageCommand;
 import com.abug.chat_service.application.port.out.ChatMessageRepository;
 import com.abug.chat_service.application.port.out.ConversationRepository;
 import com.abug.chat_service.application.port.out.CurrentUserPort;
-import com.abug.chat_service.application.port.out.ProfileUserPort;
+import com.abug.chat_service.application.port.out.CustomerUserPort;
 import com.abug.chat_service.common.exception.AppException;
 import com.abug.chat_service.common.exception.ErrorCode;
 import com.abug.chat_service.domain.ChatMessage;
@@ -28,7 +28,7 @@ public class CreateChatMessageService implements CreateChatMessageUseCase {
     private final CurrentUserPort currentUserPort;
     private final ConversationRepository conversationRepository;
     private final ChatMessageRepository chatMessageRepository;
-    private final ProfileUserPort profileUserPort;
+    private final CustomerUserPort customerUserPort;
     private final SendMessageService sendMessageService;
 
     @Override
@@ -41,9 +41,9 @@ public class CreateChatMessageService implements CreateChatMessageUseCase {
                 .findAny()
                 .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_FOUND));
 
-        ProfileUserPort.Snapshot userProfile = profileUserPort.getProfile(userId);
+        CustomerUserPort.Snapshot userCustomer = customerUserPort.getCustomer(userId);
 
-        ParticipantInfo userInfo = ParticipantInfo.create(userId, userProfile.username(), userProfile.firstName(), userProfile.lastName(), userProfile.avatar());
+        ParticipantInfo userInfo = ParticipantInfo.create(userId, userCustomer.username(), userCustomer.firstName(), userCustomer.lastName(), userCustomer.avatar());
 
         ChatMessage chatMessage = ChatMessage.create(command.conversationId(), command.message(), userInfo);
         chatMessage = chatMessageRepository.save(chatMessage);

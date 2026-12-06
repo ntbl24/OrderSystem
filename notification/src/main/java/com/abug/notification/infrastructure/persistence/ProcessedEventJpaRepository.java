@@ -47,7 +47,7 @@ public interface ProcessedEventJpaRepository extends JpaRepository<ProcessedEven
     @Modifying
     @Query(value = """
         UPDATE processed_events
-        SET status = 'FAILED'
+        SET status = 'FAILED',
             last_error = :error
         WHERE event_id = :id
           AND status = 'PROCESSING'

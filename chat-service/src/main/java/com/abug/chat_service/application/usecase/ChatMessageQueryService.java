@@ -5,7 +5,7 @@ import com.abug.chat_service.application.port.in.ChatMessageQueryUseCase;
 import com.abug.chat_service.application.port.out.ChatMessageRepository;
 import com.abug.chat_service.application.port.out.ConversationRepository;
 import com.abug.chat_service.application.port.out.CurrentUserPort;
-import com.abug.chat_service.application.port.out.ProfileUserPort;
+import com.abug.chat_service.application.port.out.CustomerUserPort;
 import com.abug.chat_service.common.exception.AppException;
 import com.abug.chat_service.common.exception.ErrorCode;
 import com.abug.chat_service.domain.ChatMessage;
@@ -23,7 +23,7 @@ public class ChatMessageQueryService implements ChatMessageQueryUseCase{
     private final CurrentUserPort currentUserPort;
     private final ConversationRepository conversationRepository;
     private final ChatMessageRepository chatMessageRepository;
-    private final ProfileUserPort profileUserPort;
+    private final CustomerUserPort customerUserPort;
     @Override
     public QueryChatMessagesResult getMessages(ConversationId conversationId) {
         UserId userId = UserId.of(currentUserPort.currentUserId());

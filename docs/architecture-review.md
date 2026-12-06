@@ -1,6 +1,6 @@
 # Đánh giá kiến trúc service mẫu và định hướng skill
 
-Ngày: 2026-12-01. Phạm vi chính: Identity, Chat, Notification, File; đọc thêm các use case/routing của Product, Cart, Order, Payment, Shipment, Profile, Gateway để tạo skill đúng repo.
+Ngày: 2026-12-01. Phạm vi chính: Identity, Chat, Notification, File; đọc thêm các use case/routing của Product, Cart, Order, Payment, Fulfillment, Customer, Gateway để tạo skill đúng repo.
 
 ## 1. Kết luận
 
@@ -52,7 +52,7 @@ P0: ranh giới bảo mật cần sửa trước khi mở môi trường có ng�
 
 Một tài khoản USER đã xác thực có thể yêu cầu sửa tài khoản khác hoặc gán role tồn tại cho chính mình. Đây là lỗi ngay cả khi đã sửa JWT decoder. Test [UserControllerTest:190-203](../identity/src/test/java/com/abug/identity/slice/web/UserControllerTest.java#L190-L203) đang khẳng định USER được gọi update, nhưng không chứng minh owner/role policy.
 
-**Hướng sửa:** tách self-service password/profile command và admin role command; authorize trước mutation; `@Valid` và command invariants; negative tests cross-user và role escalation.
+**Hướng sửa:** tách self-service password/customer command và admin role command; authorize trước mutation; `@Valid` và command invariants; negative tests cross-user và role escalation.
 
 ### P0 — Arbitrary email send được mở anonymous
 
@@ -114,7 +114,7 @@ Public avatar có thể hợp lệ; private attachment thì không. Owner đư�
 
 ### P2 — Conversation input nhiều participant nhưng chỉ xử lý phần tử đầu
 
-[CreateConversationService:30-47](../chat-service/src/main/java/com/abug/chat_service/application/usecase/CreateConversationService.java#L30-L47) chỉ lấy `participantIds().getFirst()` và tạo hai profile, không xét đầy đủ participant theo type. Danh sách rỗng có thể gây lỗi nếu lọt vào use case; nhiều participant bị bỏ qua.
+[CreateConversationService:30-47](../chat-service/src/main/java/com/abug/chat_service/application/usecase/CreateConversationService.java#L30-L47) chỉ lấy `participantIds().getFirst()` và tạo hai customer, không xét đầy đủ participant theo type. Danh sách rỗng có thể gây lỗi nếu lọt vào use case; nhiều participant bị bỏ qua.
 
 **Hướng sửa:** nếu chỉ hỗ trợ direct thì giới hạn đúng một đối tác khác actor và từ chối type không hỗ trợ; nếu group thì xử lý toàn bộ tập hợp, uniqueness/admin/membership policy phù hợp. [ConversationDocument:29-30](../chat-service/src/main/java/com/abug/chat_service/infrastructure/persistence/document/ConversationDocument.java#L29-L30) có unique index nhưng check-then-save vẫn cần xử lý duplicate-key để trả conversation thắng race; xác minh index thực tế.
 
@@ -155,7 +155,7 @@ Save thành công + socket lỗi khiến API thất bại dù message tồn tạ
 - Thống nhất 9 skill cũ: layered, hexagonal, DDD, transactions, idempotency, security JWT, JPA, REST, testing.
 - Thêm `service-architecture`: điểm bắt đầu, map service/source of truth, trade-off, security/reliability gates.
 - Thêm `event-driven-messaging`: outbox/inbox, wire contract, claim lease, fencing/retry/recovery; thay link tới skill không có bằng link thật hoặc hướng dẫn inline.
-- Thêm skill cho sáu service nghiệp vụ còn lại: Product, Cart, Order, Payment, Shipment, Profile; thêm Gateway cho ranh giới edge.
+- Thêm skill cho sáu service nghiệp vụ còn lại: Product, Cart, Order, Payment, Fulfillment, Customer; thêm Gateway cho ranh giới edge.
 - Không coi cơ chế đề xuất (reservation ledger, durable checkout, provisioning event, carrier integration) là chức năng đã có. Skill chỉ rõ điểm vào code, invariants, failure scenarios và acceptance tests.
 - Ví dụ Java cũ là illustrative fragments, không phải code đã được compile trong repo; không copy transaction gọi inventory từ monolith sang microservice và suy ra atomicity.
 
@@ -166,7 +166,7 @@ Xem [skill index](../.agents/skills/README.md).
 1. **Chặn lỗ hổng:** JWT verification tại từng service; user update/role policy; khóa email relay; bỏ token log. Test direct-service + Gateway.
 2. **Làm Notification chạy đúng:** wire result port, sửa SQL/default timestamp, test startup + PostgreSQL + actual Kafka contract.
 3. **Chống mất/nhân đôi hiệu ứng:** lease/retry/reconciliation của delivery; upload orphan recovery; stable stock/payment/refund identities.
-4. **Chốt nghiệp vụ:** direct/group chat, public/private media, multi-seller checkout, late-payment/expiry/refund, split shipment và profile provisioning/privacy.
+4. **Chốt nghiệp vụ:** direct/group chat, public/private media, multi-seller checkout, late-payment/expiry/refund, split fulfillment và customer provisioning/privacy.
 5. **Tích hợp và vận hành:** versioned contracts, migration, cursor pagination/index, per-service CI, metrics/backlog alerts, E2E happy path + recovery path.
 
 Không có yêu cầu nào ở đây cần nhân bản thêm pattern trước khi sửa security và kiểm chứng các luồng hiện hữu.

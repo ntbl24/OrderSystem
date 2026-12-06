@@ -53,8 +53,8 @@ State briefly:
 | cart | Buyer-owned cart and provisional catalog snapshot | [Cart](../cart-service/SKILL.md) |
 | order | Order snapshot and business lifecycle | [Order](../order-service/SKILL.md) |
 | payment | Payment attempts, verified observations, refund | [Payment](../payment-service/SKILL.md) |
-| shipment | Fulfilment, tracking and carrier integration | [Shipment](../shipment-service/SKILL.md) |
-| profile | Personal/public profile and avatar reference | [Profile](../profile-service/SKILL.md) |
+| fulfillment | Fulfilment, tracking and carrier integration | [Fulfillment](../fulfillment-service/SKILL.md) |
+| customer | Personal/public customer data and avatar reference | [Customer](../customer-service/SKILL.md) |
 | api-gateway | Routing and edge authentication, not business policy | [Gateway](../api-gateway-service/SKILL.md) |
 
 The business skills describe target guardrails, not a claim that all those guarantees already exist. Identity/Profile provisioning and checkout orchestration must be verified end-to-end; do not invent an existing flow.

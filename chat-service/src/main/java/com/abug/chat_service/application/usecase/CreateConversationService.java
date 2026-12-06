@@ -5,7 +5,7 @@ import com.abug.chat_service.application.port.in.CreateConversationUseCase;
 import com.abug.chat_service.application.port.in.command.CreateConversationCommand;
 import com.abug.chat_service.application.port.out.ConversationRepository;
 import com.abug.chat_service.application.port.out.CurrentUserPort;
-import com.abug.chat_service.application.port.out.ProfileUserPort;
+import com.abug.chat_service.application.port.out.CustomerUserPort;
 import com.abug.chat_service.domain.Conversation;
 import com.abug.chat_service.domain.ParticipantInfo;
 import com.abug.chat_service.domain.valueobject.UserId;
@@ -20,20 +20,20 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class CreateConversationService implements CreateConversationUseCase {
     private final CurrentUserPort currentUserPort;
-    private final ProfileUserPort profileUserPort;
+    private final CustomerUserPort customerUserPort;
     private final ConversationRepository conversationRepository;
 
     @Override
     public CreateConversationResult create(CreateConversationCommand command) {
         UUID userId = currentUserPort.currentUserId();
 
-        ProfileUserPort.Snapshot userProfile = profileUserPort.getProfile(UserId.of(userId));
-        ProfileUserPort.Snapshot participantProfile = profileUserPort.getProfile(command.participantIds().getFirst());
+        CustomerUserPort.Snapshot userCustomer = customerUserPort.getCustomer(UserId.of(userId));
+        CustomerUserPort.Snapshot participantCustomer = customerUserPort.getCustomer(command.participantIds().getFirst());
 
-        List<ProfileUserPort.Snapshot> participantProfiles =  List.of(userProfile, participantProfile);
+        List<CustomerUserPort.Snapshot> participantCustomers =  List.of(userCustomer, participantCustomer);
 
-        List<String> userIds = participantProfiles.stream()
-                .map(ProfileUserPort.Snapshot::userId)
+        List<String> userIds = participantCustomers.stream()
+                .map(CustomerUserPort.Snapshot::userId)
                 .sorted()
                 .toList();
 
@@ -41,8 +41,8 @@ public class CreateConversationService implements CreateConversationUseCase {
 
         Conversation conversation = conversationRepository.findByParticipantsHash(userIdHash)
                 .orElseGet(() -> {
-                    List<ParticipantInfo> participantInfos = participantProfiles.stream().map(profile ->
-                            ParticipantInfo.create(UserId.of(profile.userId()), profile.username(), profile.firstName(), profile.lastName(), profile.avatar())).toList();
+                    List<ParticipantInfo> participantInfos = participantCustomers.stream().map(customer ->
+                            ParticipantInfo.create(UserId.of(customer.userId()), customer.username(), customer.firstName(), customer.lastName(), customer.avatar())).toList();
 
                     return Conversation.create(command.type(), userIdHash, participantInfos);
                 });

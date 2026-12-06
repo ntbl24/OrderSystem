@@ -1,4 +1,4 @@
-package com.abug.chat_service.common.configuration;
+package com.abug.chat_service.infrastructure.configuration;
 
 import com.corundumstudio.socketio.SocketIOServer;
 import org.springframework.context.annotation.Bean;

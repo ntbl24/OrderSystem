@@ -59,8 +59,7 @@ public class SecurityConfig {
                 .authorizeExchange(exchange -> exchange
                         .pathMatchers(HttpMethod.POST, prefix + "/identity/auth/token",
                                 prefix + "/identity/auth/introspect", prefix + "/identity/auth/refresh",
-                                prefix + "/identity/auth/logout", prefix + "/identity/users/registration",
-                                prefix + "/notification/email/send").permitAll()
+                                prefix + "/identity/auth/logout", prefix + "/identity/users/registration").permitAll()
                         .pathMatchers(prefix + "/identity/oauth2/jwks", prefix + "/file/media/download/**",
                                 prefix + "/*/v3/api-docs", prefix + "/*/v3/api-docs/**",
                                 prefix + "/*/swagger-ui/**", prefix + "/*/swagger-ui.html").permitAll()
