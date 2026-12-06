@@ -2,6 +2,7 @@ package com.abug.cart.common.configuration;
 
 import com.abug.cart.common.exception.ErrorCode;
 import com.abug.cart.common.response.ApiResponse;
+import com.abug.cart.infrastructure.configuration.CustomJwtDecoder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;

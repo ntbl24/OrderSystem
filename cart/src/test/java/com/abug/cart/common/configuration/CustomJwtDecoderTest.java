@@ -1,5 +1,6 @@
 package com.abug.cart.common.configuration;
 
+import com.abug.cart.infrastructure.configuration.CustomJwtDecoder;
 import com.nimbusds.jose.*;
 import com.nimbusds.jose.crypto.RSASSASigner;
 import com.nimbusds.jose.jwk.*;

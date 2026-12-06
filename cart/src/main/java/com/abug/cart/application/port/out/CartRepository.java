@@ -1,21 +1,19 @@
 package com.abug.cart.application.port.out;
 
-import java.util.Optional;
-
 import com.abug.cart.domain.Cart;
 import com.abug.cart.domain.CartId;
 import com.abug.cart.domain.UserId;
 
-public interface CartRepository {
-    Optional<Cart> findByUserId(UserId userId);
+import java.util.Optional;
 
-    void deleteByUserId(UserId userId);
+public interface CartRepository {
+    Optional<Cart> findById(CartId id);
+
+    Optional<Cart> lockById(CartId id);
+
+    Optional<Cart> findActiveByUserId(UserId userId);
 
     Cart save(Cart cart);
-
-    boolean existsById(CartId id);
-
-    Optional<Cart> findById(CartId id);
 
     void deleteById(CartId id);
 }

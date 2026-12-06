@@ -2,20 +2,45 @@ package com.abug.cart.infrastructure.persistence;
 
 import com.abug.cart.domain.Cart;
 import com.abug.cart.domain.CartId;
+import com.abug.cart.domain.OrderId;
 import com.abug.cart.domain.UserId;
 
 public final class CartPersistenceMapper {
     private CartPersistenceMapper() {}
 
     public static Cart domain(CartEntity entity) {
-        return Cart.restore(new CartId(entity.getId()), new UserId(entity.getUserId()), entity.getVersion(),
+        return Cart.restore(
+                new CartId(entity.getId()),
+                entity.getUserId() == null ? null : UserId.of(entity.getUserId()),
+                entity.getEmail(),
+                entity.getCurrencyCode(),
+                entity.getStatus(),
+                entity.getDiscountTotal(),
+                entity.getShippingTotal(),
+                entity.getTaxTotal(),
+                entity.getOrderId() == null ? null : OrderId.of(entity.getOrderId()),
+                entity.getExpiresAt(),
+                entity.getRowVersion(),
                 entity.getItems().stream().map(CartItemMapper::toDomain).toList(),
-                entity.getShippingCost(), entity.getTax(), entity.getCouponCode(), entity.getDiscount());
+                entity.getAddresses().stream().map(CartItemMapper::toDomainAddress).toList()
+        );
     }
 
     public static void copy(Cart cart, CartEntity entity) {
-        entity.update(cart.getUserId().value(), cart.getSubTotal(), cart.getShippingCost(), cart.getTotal(), cart.getTax(), cart.getCouponCode(), cart.getDiscount());
-        entity.clearItem();
-        cart.getItems().forEach(i -> entity.addItem(CartItemMapper.toEntity(i)));
+        entity.update(
+                cart.getUserId() == null ? null : cart.getUserId().value(),
+                cart.getEmail(),
+                cart.getCurrencyCode(),
+                cart.getStatus(),
+                cart.getSubtotal(),
+                cart.getDiscountTotal(),
+                cart.getShippingTotal(),
+                cart.getTaxTotal(),
+                cart.getTotal(),
+                cart.getOrderId() == null ? null : cart.getOrderId().value(),
+                cart.getExpiresAt()
+        );
+        entity.replaceItems(cart.getItems().stream().map(CartItemMapper::toEntity).toList());
+        entity.replaceAddresses(cart.getAddresses().stream().map(CartItemMapper::toAddressEntity).toList());
     }
 }

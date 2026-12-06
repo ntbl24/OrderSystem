@@ -2,20 +2,23 @@ spring:
   application:
     name: cart-service
   datasource:
-    url: "jdbc:/postgresql://localhost:5432/cart"
-    username: "root"
-    password: "root"
+    url: "${CART_DB_URL:jdbc:postgresql://localhost:5432/cart}"
+    username: "${CART_DB_USERNAME:root}"
+    password: "${CART_DB_PASSWORD:root}"
   jpa:
     hibernate:
-      ddl-auto: true
+      ddl-auto: update
 server:
   port: 8082
   servlet:
     context-path: /cart
 app:
   services:
-    product:
-      url: http://localhost:8081/api/v1/product
+    catalog:
+      url: ${CATALOG_SERVICE_URL:http://localhost:8090/catalog}
+  cart:
+    default-currency: VND
+    ttl-hours: 168
 
 # Public verification settings only; no signing secret is distributed to resource servers.
 jwt:

@@ -1,91 +1,143 @@
 package com.abug.cart;
 
-import com.abug.cart.application.port.in.*;
-import com.abug.cart.domain.Cart;
-import com.abug.cart.domain.ProductId;
-import com.abug.cart.domain.UserId;
+import com.abug.cart.application.port.in.CartUseCase;
+import com.abug.cart.application.port.in.InternalCartUseCase;
+import com.abug.cart.common.configuration.SecurityConfig;
+import com.abug.cart.domain.*;
+import com.abug.cart.infrastructure.configuration.CustomJwtDecoder;
 import com.abug.cart.infrastructure.web.controller.CartController;
-import java.math.BigDecimal;
-import java.util.Optional;
+import com.abug.cart.infrastructure.web.controller.InternalCartController;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+
+import java.time.Instant;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@ExtendWith(MockitoExtension.class)
+@WebMvcTest(controllers = {CartController.class, InternalCartController.class})
+@Import(SecurityConfig.class)
 class CartControllerTest {
-    @Mock CartCommandUseCase carts;
-    @Mock CartQueryUseCase queries;
-    @Mock CreateCartUseCase creates;
-    @Mock UpdateCartUseCase updates;
-    MockMvc mvc;
-    Cart cart;
-    ProductId product;
+    @Autowired
+    private MockMvc mvc;
+
+    @MockitoBean
+    private CartUseCase cartUseCase;
+
+    @MockitoBean
+    private InternalCartUseCase internalCartUseCase;
+
+    @MockitoBean
+    private CustomJwtDecoder customJwtDecoder;
+
+    private Cart cart;
+    private VariantId variantId;
+    private CartItem item;
 
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.standaloneSetup(new CartController(carts, creates, updates, queries)).build();
-        cart = Cart.create(UserId.generate());
-        product = ProductId.generate();
-        cart.addItem(product, "Server title", 2, BigDecimal.TEN);
+        Instant now = Instant.parse("2026-12-05T10:00:00Z");
+        cart = Cart.createForUser(UserId.generate(), "VND", now.plusSeconds(3600));
+        variantId = VariantId.generate();
+        item = cart.addItem(ProductId.generate(), variantId, "Running Shoe", "SHOE-M", null, Map.of("Size", "M"), 150_000L, 2, now);
     }
 
     @Test
-    void create_whenValid_shouldMapCommandAndReturnCompleteResponse() throws Exception {
-        when(creates.createCart(any())).thenReturn(cart);
-        mvc.perform(post("/api/v1/cart").contentType(MediaType.APPLICATION_JSON).content(
-                "{\"userId\":\"" + cart.getUserId().value() + "\",\"items\":[{\"productId\":\""
-                        + product.value() + "\",\"quantity\":2}]}"))
+    void createCart_whenAuthenticated_shouldReturn201AndCartResponse() throws Exception {
+        when(cartUseCase.createCart(any())).thenReturn(cart);
+
+        mvc.perform(post("/carts")
+                        .with(jwt().jwt(j -> j.subject(cart.getUserId().toString())))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currencyCode\":\"VND\",\"items\":[{\"variantId\":\"" + variantId + "\",\"quantity\":2}]}"))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.id").value(cart.getId().value().toString()))
-                .andExpect(jsonPath("$.data.userId").value(cart.getUserId().value().toString()))
-                .andExpect(jsonPath("$.data.items[0].productName").value("Server title"))
-                .andExpect(jsonPath("$.data.total").value(20));
-        verify(creates).createCart(argThat(c -> c.userId().equals(cart.getUserId())
-                && c.items().getFirst().productId().equals(product) && c.items().getFirst().quantity() == 2));
+                .andExpect(jsonPath("$.data.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.data.total").value(300_000));
     }
 
     @Test
-    void create_whenNestedQuantityInvalid_shouldReturn400WithoutCallingUseCase() throws Exception {
-        mvc.perform(post("/api/v1/cart").contentType(MediaType.APPLICATION_JSON).content(
-                "{\"userId\":\"" + cart.getUserId().value() + "\",\"items\":[{\"productId\":\""
-                        + product.value() + "\",\"quantity\":0}]}"))
+    void addItem_whenInvalidQuantity_shouldReturn400WithoutCallingUseCase() throws Exception {
+        mvc.perform(post("/carts/{id}/items", cart.getId().value())
+                        .with(jwt().jwt(j -> j.subject(cart.getUserId().toString())))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"variantId\":\"" + variantId + "\",\"quantity\":0}"))
                 .andExpect(status().isBadRequest());
-        verifyNoInteractions(creates);
+
+        verifyNoInteractions(cartUseCase);
     }
 
     @Test
-    void queriesAndMutations_whenValid_shouldKeepRoutesAndResponseEnvelope() throws Exception {
-        String id = cart.getId().value().toString();
-        String user = cart.getUserId().value().toString();
-        String productId = product.value().toString();
-        when(queries.getCartById(cart.getId())).thenReturn(cart);
-        when(queries.getCartByUserId(cart.getUserId())).thenReturn(Optional.of(cart));
-        when(updates.updateCart(eq(cart.getId()), any())).thenReturn(cart);
-        when(updates.addItemToCart(eq(cart.getUserId()), any())).thenReturn(cart);
-        when(updates.updateItemQuantity(cart.getUserId(), product, 3)).thenReturn(cart);
-        when(updates.removeItemFromCart(cart.getUserId(), product)).thenReturn(cart);
-        mvc.perform(get("/api/v1/cart/{id}", id)).andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(20));
-        mvc.perform(get("/api/v1/cart/user/{userId}", user)).andExpect(status().isOk());
-        mvc.perform(put("/api/v1/cart/{id}", id).contentType(MediaType.APPLICATION_JSON).content("{\"items\":[]}"))
+    void buyerEndpoints_whenValid_shouldRouteCorrectly() throws Exception {
+        UUID cartId = cart.getId().value();
+        UUID itemId = item.getId().value();
+        when(cartUseCase.getActiveCart()).thenReturn(cart);
+        when(cartUseCase.getCart(cart.getId())).thenReturn(cart);
+        when(cartUseCase.updateItemQuantity(eq(cart.getId()), eq(item.getId()), eq(3))).thenReturn(cart);
+        when(cartUseCase.removeItem(cart.getId(), item.getId())).thenReturn(cart);
+        when(cartUseCase.clearCart(cart.getId())).thenReturn(cart);
+        when(cartUseCase.setAddress(eq(cart.getId()), any())).thenReturn(cart);
+
+        var buyerJwt = jwt().jwt(j -> j.subject(cart.getUserId().toString()));
+        mvc.perform(get("/carts/active").with(buyerJwt)).andExpect(status().isOk());
+        mvc.perform(get("/carts/{id}", cartId).with(buyerJwt)).andExpect(status().isOk());
+        mvc.perform(patch("/carts/{id}/items/{itemId}", cartId, itemId)
+                        .with(buyerJwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"quantity\":3}"))
                 .andExpect(status().isOk());
-        mvc.perform(post("/api/v1/cart/user/{userId}/items", user).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"productId\":\"" + productId + "\",\"quantity\":2}"))
+        mvc.perform(delete("/carts/{id}/items/{itemId}", cartId, itemId).with(buyerJwt)).andExpect(status().isOk());
+        mvc.perform(delete("/carts/{id}/items", cartId).with(buyerJwt)).andExpect(status().isOk());
+        mvc.perform(put("/carts/{id}/address", cartId)
+                        .with(buyerJwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"recipientName\":\"A\",\"phone\":\"0901234567\",\"addressLine\":\"123 Le Loi\",\"province\":\"HCM\",\"countryCode\":\"VN\",\"addressType\":\"SHIPPING\"}"))
                 .andExpect(status().isOk());
-        mvc.perform(put("/api/v1/cart/user/{userId}/items/{productId}", user, productId).param("quantity", "3"))
+        mvc.perform(delete("/carts/{id}", cartId).with(buyerJwt)).andExpect(status().isOk());
+
+        verify(cartUseCase).deleteCart(cart.getId());
+    }
+
+    @Test
+    void internalEndpoints_whenMissingInternalAuthority_shouldReturn403() throws Exception {
+        mvc.perform(post("/internal/carts/{id}/lock", cart.getId().value())
+                        .with(jwt().jwt(j -> j.subject(cart.getUserId().toString()))))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(internalCartUseCase);
+    }
+
+    @Test
+    void internalEndpoints_whenHasInternalAuthority_shouldSucceed() throws Exception {
+        UUID cartId = cart.getId().value();
+        UUID orderId = UUID.randomUUID();
+        when(internalCartUseCase.lockForCheckout(cart.getId())).thenReturn(cart);
+        when(internalCartUseCase.unlockFromCheckout(cart.getId())).thenReturn(cart);
+        when(internalCartUseCase.completeCheckout(cart.getId(), OrderId.of(orderId))).thenReturn(cart);
+
+        var internalJwt = jwt().authorities(new SimpleGrantedAuthority("cart:internal"));
+        mvc.perform(post("/internal/carts/{id}/lock", cartId).with(internalJwt)).andExpect(status().isOk());
+        mvc.perform(post("/internal/carts/{id}/unlock", cartId).with(internalJwt)).andExpect(status().isOk());
+        mvc.perform(post("/internal/carts/{id}/complete", cartId)
+                        .with(internalJwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"orderId\":\"" + orderId + "\"}"))
                 .andExpect(status().isOk());
-        mvc.perform(delete("/api/v1/cart/user/{userId}/items/{productId}", user, productId)).andExpect(status().isOk());
-        mvc.perform(delete("/api/v1/cart/{id}", id)).andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
-        mvc.perform(delete("/api/v1/cart/user/{userId}", user)).andExpect(status().isOk());
-        verify(carts).deleteCart(cart.getId());
-        verify(carts).clearCart(cart.getUserId());
     }
 }

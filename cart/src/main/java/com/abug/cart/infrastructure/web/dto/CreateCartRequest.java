@@ -1,22 +1,20 @@
 package com.abug.cart.infrastructure.web.dto;
 
+import com.abug.cart.application.port.in.CartUseCase.CreateCartCommand;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
+
 import java.util.List;
 
-import com.abug.cart.application.port.in.CreateCartCommand;
-import com.abug.cart.domain.UserId;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-
 public record CreateCartRequest(
-    @NotBlank(message = "User ID is required")
-    String userId,
-
-    @NotNull
-    @jakarta.validation.constraints.Size(max = 100)
-    List<@NotNull @jakarta.validation.Valid CreateCartItemRequest> items
+        @Size(min = 3, max = 3, message = "Currency code must be 3 characters")
+        String currencyCode,
+        @Valid
+        List<AddCartItemRequest> items
 ) {
-
     public CreateCartCommand toCommand() {
-        return new CreateCartCommand(UserId.of(userId), items.stream().map(CreateCartItemRequest::toCartItemData).toList());
+        List<com.abug.cart.application.port.in.CartUseCase.AddCartItemCommand> itemCommands =
+                items == null ? List.of() : items.stream().map(AddCartItemRequest::toCommand).toList();
+        return new CreateCartCommand(currencyCode, itemCommands);
     }
 }

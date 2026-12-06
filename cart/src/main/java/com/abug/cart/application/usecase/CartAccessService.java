@@ -16,20 +16,20 @@ public class CartAccessService {
     private final CurrentUserPort currentUserPort;
     private final CartRepository cartRepository;
 
-
-    public void owner(UserId id) {
-        UserId buyerId = UserId.of(currentUserPort.currentUserId());
-        if (!buyerId.equals(id))
-            throw new AppException(ErrorCode.CART_NOT_FOUND);
+    public UserId currentBuyerId() {
+        return UserId.of(currentUserPort.currentUserId());
     }
 
     public Cart owned(Cart cart) {
-        owner(cart.getUserId());
+        UserId buyerId = currentBuyerId();
+        if (cart.getUserId() == null || !buyerId.equals(cart.getUserId())) {
+            throw new AppException(ErrorCode.CART_NOT_FOUND);
+        }
         return cart;
     }
 
     public Cart byId(CartId id) {
         return owned(cartRepository.findById(id)
-        .orElseThrow(() -> new AppException(ErrorCode.CART_NOT_FOUND)));
+                .orElseThrow(() -> new AppException(ErrorCode.CART_NOT_FOUND)));
     }
 }

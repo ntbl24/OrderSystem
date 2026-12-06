@@ -27,6 +27,7 @@ public enum ErrorCode {
     RESOURCE_NOT_FOUND(-1008, "Resource not found", HttpStatus.NOT_FOUND),
     PRODUCT_NOT_FOUND(-1008, "Product not found", HttpStatus.NOT_FOUND),
     CART_NOT_FOUND(-1008, "Cart not found", HttpStatus.NOT_FOUND),
+    CART_ITEM_NOT_FOUND(-1008, "Cart item not found", HttpStatus.NOT_FOUND),
     ORDER_NOT_FOUND(-1008, "Order not found", HttpStatus.NOT_FOUND),
     PAYMENT_NOT_FOUND(-1008, "Payment not found", HttpStatus.NOT_FOUND),
     USER_NOT_FOUND(-1008, "User not found", HttpStatus.NOT_FOUND),
@@ -36,6 +37,13 @@ public enum ErrorCode {
     CONFLICT(-1009, "Conflicting operation", HttpStatus.CONFLICT),
     PRODUCT_EXISTED(-1010, "Product already existed", HttpStatus.CONFLICT),
     CART_EXISTED(-1010, "Cart already exists", HttpStatus.CONFLICT),
+    CART_LOCKED(-1009, "Cart is locked for checkout", HttpStatus.CONFLICT),
+    CART_NOT_ACTIVE(-1009, "Cart is not active", HttpStatus.CONFLICT),
+    CART_EXPIRED(-1009, "Cart has expired", HttpStatus.CONFLICT),
+    CART_EMPTY(-1002, "Cart is empty", HttpStatus.BAD_REQUEST),
+    PRODUCT_UNAVAILABLE(-1002, "Product or variant is unavailable", HttpStatus.BAD_REQUEST),
+    CURRENCY_MISMATCH(-1002, "Currency does not match cart currency", HttpStatus.BAD_REQUEST),
+    CATALOG_UNAVAILABLE(-9998, "Catalog service unavailable", HttpStatus.SERVICE_UNAVAILABLE),
     USER_EXISTED(-1010, "User already exists", HttpStatus.CONFLICT),
     IDEMPOTENCY_CONFLICT(-1011, "Conflicting or concurrent operation; retry with the same idempotency key", HttpStatus.CONFLICT)
     ;

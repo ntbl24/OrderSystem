@@ -1,18 +1,64 @@
 package com.abug.cart.infrastructure.persistence;
 
-import com.abug.cart.domain.CartItem;
-import com.abug.cart.domain.ProductId;
+import com.abug.cart.domain.*;
 
-public final class CartItemMapper {
-    private CartItemMapper() {
-        throw new UnsupportedOperationException("Utility class");
-    }
-    
-    public static CartItem toDomain(CartItemEntity entity) {
-        return new CartItem(new ProductId(entity.getProductId()), entity.getProductName(), entity.getQuantity(), entity.getUnitPrice());
+final class CartItemMapper {
+    private CartItemMapper() {}
+
+    static CartItem toDomain(CartItemEntity entity) {
+        return new CartItem(
+                CartItemId.of(entity.getId()),
+                ProductId.of(entity.getProductId()),
+                VariantId.of(entity.getVariantId()),
+                entity.getTitle(),
+                entity.getSku(),
+                entity.getThumbnail(),
+                entity.getVariantOptions(),
+                entity.getUnitPrice(),
+                entity.getQuantity()
+        );
     }
 
-    public static CartItemEntity toEntity(CartItem item) {
-        return new CartItemEntity(item.getProductId().value(), item.getProductName(), item.getQuantity(), item.getUnitPrice(), item.getSubTotal());
+    static CartItemEntity toEntity(CartItem item) {
+        return new CartItemEntity(
+                item.getId().value(),
+                item.getProductId().value(),
+                item.getVariantId().value(),
+                item.getTitle(),
+                item.getSku(),
+                item.getThumbnail(),
+                item.getVariantOptions(),
+                item.getUnitPrice(),
+                item.getQuantity(),
+                item.getSubtotal()
+        );
+    }
+
+    static CartAddress toDomainAddress(CartAddressEntity entity) {
+        return new CartAddress(
+                entity.getId(),
+                entity.getRecipientName(),
+                entity.getPhone(),
+                entity.getAddressLine(),
+                entity.getWard(),
+                entity.getDistrict(),
+                entity.getProvince(),
+                entity.getCountryCode(),
+                entity.getAddressType()
+        );
+    }
+
+    static CartAddressEntity toAddressEntity(CartAddress address) {
+        return new CartAddressEntity(
+                address.id(),
+                address.recipientName(),
+                address.phone(),
+                address.addressLine(),
+                address.ward(),
+                address.district(),
+                address.province(),
+                address.countryCode(),
+                address.addressType()
+        );
     }
 }

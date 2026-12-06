@@ -1,12 +1,25 @@
 package com.abug.cart.application.port.out;
 
 import com.abug.cart.domain.ProductId;
+import com.abug.cart.domain.VariantId;
 
-import java.math.BigDecimal;
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 
 public interface ProductCatalogPort {
-    Optional<Snapshot> findById(ProductId id);
+    Optional<VariantSnapshot> findVariantById(VariantId variantId);
 
-    record Snapshot(ProductId id, String title, BigDecimal price) {}
+    Map<VariantId, VariantSnapshot> findVariantsByIds(Collection<VariantId> variantIds);
+
+    record VariantSnapshot(
+            VariantId variantId,
+            ProductId productId,
+            String title,
+            String sku,
+            String thumbnail,
+            Map<String, String> variantOptions,
+            long unitPrice,
+            boolean active
+    ) {}
 }

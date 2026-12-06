@@ -1,0 +1,24 @@
+spring:
+  datasource:
+    url: "jdbc:h2:mem:cart_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE"
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
+app:
+  services:
+    catalog:
+      url: http://localhost:8090/catalog
+  cart:
+    default-currency: VND
+    ttl-hours: 168
+jwt:
+  issuer: abug.com
+  audience: order-system
+  jwks-uri: http://localhost:8080/identity/oauth2/jwks
+
