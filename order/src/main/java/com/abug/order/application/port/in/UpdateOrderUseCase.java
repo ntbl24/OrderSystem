@@ -4,5 +4,5 @@ import com.abug.order.domain.Order;
 import com.abug.order.domain.valueobject.OrderId;
 
 public interface UpdateOrderUseCase {
-    Order cancelOrder(OrderId id);
+    Order cancelOrder(OrderId id, String reason);
 }

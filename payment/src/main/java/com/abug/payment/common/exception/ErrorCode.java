@@ -34,6 +34,10 @@ public enum ErrorCode {
 
     // 1005: Lỗi xung đột / Đã tồn tại / Concurrency - dùng chung 1 mã 1005 (HTTP 409)
     CONFLICT(-1009, "Conflicting operation", HttpStatus.CONFLICT),
+    UNSUPPORTED_PROVIDER(-1002, "Unsupported payment provider", HttpStatus.BAD_REQUEST),
+    PROVIDER_CAPABILITY_UNSUPPORTED(-1002, "Provider does not support this operation", HttpStatus.BAD_REQUEST),
+    INVALID_WEBHOOK_SIGNATURE(-1007, "Invalid webhook signature", HttpStatus.FORBIDDEN),
+    REFUND_EXCEEDS_CAPTURED(-1009, "Refund amount exceeds captured amount", HttpStatus.CONFLICT),
     PRODUCT_EXISTED(-1010, "Product already existed", HttpStatus.CONFLICT),
     CART_EXISTED(-1010, "Cart already exists", HttpStatus.CONFLICT),
     USER_EXISTED(-1010, "User already exists", HttpStatus.CONFLICT),

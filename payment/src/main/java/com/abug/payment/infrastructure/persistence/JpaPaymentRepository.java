@@ -1,30 +1,25 @@
 package com.abug.payment.infrastructure.persistence;
 
-import com.abug.payment.domain.Payment;
-import java.time.Instant;
-import java.util.Collection;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
-
-import org.springframework.data.domain.Limit;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface JpaPaymentRepository extends JpaRepository<PaymentJpaEntity, UUID>, PaymentLockRepository {
-    Optional<PaymentJpaEntity> findByTransactionRef(String transactionRef);
+import java.util.Optional;
+import java.util.UUID;
 
-    boolean existsByOrderIdAndStatus(String orderId, Payment.Status status);
+public interface JpaPaymentRepository extends JpaRepository<PaymentJpaEntity, UUID> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from PaymentJpaEntity p where p.id = :id")
+    Optional<PaymentJpaEntity> lockById(@Param("id") UUID id);
 
-    @Query("""
-            select p.id from PaymentJpaEntity p
-            where p.nextAttempt <= :now
-              and (p.leaseUntil is null or p.leaseUntil < :now)
-              and (p.attempts < 8 or p.leaseToken is not null)
-              and (p.status = :pending or p.refundStatus in :refunds)
-            order by p.nextAttempt, p.id
-            """)
-    List<UUID> findDue(@Param("now") Instant now, @Param("pending") Payment.Status pending,
-            @Param("refunds") Collection<Payment.RefundStatus> refunds, Limit limit);
+    Optional<PaymentJpaEntity> findByOrderId(UUID orderId);
+
+    @Query("select distinct p from PaymentJpaEntity p join p.attempts a where a.idempotencyKey = :key")
+    Optional<PaymentJpaEntity> findByAttemptIdempotencyKey(@Param("key") String idempotencyKey);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select distinct p from PaymentJpaEntity p join p.attempts a where a.providerReference = :providerRef")
+    Optional<PaymentJpaEntity> lockByAttemptProviderReference(@Param("providerRef") String providerReference);
 }

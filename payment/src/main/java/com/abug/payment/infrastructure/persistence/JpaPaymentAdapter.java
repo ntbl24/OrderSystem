@@ -1,82 +1,75 @@
 package com.abug.payment.infrastructure.persistence;
 
 import com.abug.payment.application.port.out.PaymentRepository;
+import com.abug.payment.common.exception.AppException;
+import com.abug.payment.common.exception.ErrorCode;
 import com.abug.payment.domain.OrderId;
 import com.abug.payment.domain.Payment;
 import com.abug.payment.domain.PaymentId;
-import com.abug.payment.domain.TransactionRef;
-
-import java.time.Instant;
-import java.util.List;
-import java.util.Optional;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Limit;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Objects;
+import java.util.Optional;
 
 @Repository
 @RequiredArgsConstructor
-@Transactional(propagation = Propagation.MANDATORY)
+@Transactional
 public class JpaPaymentAdapter implements PaymentRepository {
     private final JpaPaymentRepository repository;
 
     @Override
-    public Optional<Payment> find(PaymentId id) {
-        return repository.findById(id.value()).map(PaymentPersistenceMapper::domain);
+    @Transactional(readOnly = true)
+    public Optional<Payment> findById(PaymentId id) {
+        return repository.findById(id.value()).map(PaymentPersistenceMapper::toDomain);
     }
 
     @Override
-    public Optional<Payment> byReference(TransactionRef ref) {
-        return repository.findByTransactionRef(ref.toString()).map(PaymentPersistenceMapper::domain);
+    public Optional<Payment> lockById(PaymentId id) {
+        return repository.lockById(id.value()).map(PaymentPersistenceMapper::toDomain);
     }
 
     @Override
-    public Payment lock(PaymentId id) {
-        return repository.findFreshForUpdate(id.value()).map(PaymentPersistenceMapper::domain)
-                .orElseThrow(() -> new AppException(ErrorCode.PAYMENT_NOT_FOUND,"Payment not found"));
+    @Transactional(readOnly = true)
+    public Optional<Payment> findByOrderId(OrderId orderId) {
+        return repository.findByOrderId(orderId.value()).map(PaymentPersistenceMapper::toDomain);
     }
 
     @Override
-    public void save(Payment payment) {
-        var entity = repository.findById(payment.getId().value())
-                .orElseGet(() -> PaymentPersistenceMapper.create(payment));
-        PaymentPersistenceMapper.copy(payment, entity);
-        repository.saveAndFlush(entity);
+    @Transactional(readOnly = true)
+    public Optional<Payment> findByAttemptIdempotencyKey(String idempotencyKey) {
+        return repository.findByAttemptIdempotencyKey(idempotencyKey).map(PaymentPersistenceMapper::toDomain);
     }
 
     @Override
-    public boolean orderSettled(OrderId id) {
-        return repository.existsByOrderIdAndStatus(id.toString(), Payment.Status.SUCCEEDED);
+    public Optional<Payment> lockByAttemptProviderReference(String providerReference) {
+        return repository.lockByAttemptProviderReference(providerReference).map(PaymentPersistenceMapper::toDomain);
     }
 
     @Override
-    public List<PaymentId> due(Instant now, int limit) {
-        if (limit == 0)
-            return List.of();
-        return repository.findDue(now, Payment.Status.PENDING,
-                List.of(Payment.RefundStatus.REQUESTED, Payment.RefundStatus.DISPATCHING,
-                        Payment.RefundStatus.ACCEPTED, Payment.RefundStatus.UNCERTAIN), Limit.of(limit))
-                .stream().map(PaymentId::of).toList();
-    }
+    public Payment save(Payment payment) {
+        PaymentJpaEntity existing = repository.findById(payment.getId().value()).orElse(null);
+        if (existing == null) {
+            try {
+                PaymentJpaEntity created = PaymentPersistenceMapper.toNewEntity(payment);
+                return PaymentPersistenceMapper.toDomain(repository.saveAndFlush(created));
+            } catch (DataIntegrityViolationException ex) {
+                throw new AppException(ErrorCode.IDEMPOTENCY_CONFLICT, "Duplicate payment idempotency key or reference");
+            }
+        }
 
-    @Override
-    public Work claim(PaymentId id, Instant now) {
-        var entity = repository.findFreshForUpdate(id.value()).orElse(null);
-        if (entity == null)
-            return null;
-        var lease = entity.claimReconciliation(now);
-        return lease == null ? null : new Work(PaymentPersistenceMapper.domain(entity), lease.token(),
-                lease.attempts(), entity.getRefundStatus() == Payment.RefundStatus.DISPATCHING);
-    }
+        if (!Objects.equals(existing.getRowVersion(), payment.getRowVersion())) {
+            throw new ObjectOptimisticLockingFailureException(PaymentJpaEntity.class, payment.getId().value());
+        }
 
-    @Override
-    public boolean ownsLease(PaymentId id, String token) {
-        return repository.findById(id.value()).map(entity -> entity.ownsLease(token)).orElse(false);
-    }
-
-    @Override
-    public void complete(PaymentId id, String token, Instant next, String outcome) {
-        repository.findFreshForUpdate(id.value()).ifPresent(entity -> entity.completeReconciliation(token, next, outcome));
+        PaymentPersistenceMapper.copyMutable(payment, existing);
+        try {
+            return PaymentPersistenceMapper.toDomain(repository.saveAndFlush(existing));
+        } catch (DataIntegrityViolationException ex) {
+            throw new AppException(ErrorCode.CONFLICT, "Payment persistence conflict");
+        }
     }
 }

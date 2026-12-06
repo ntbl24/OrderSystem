@@ -1,0 +1,26 @@
+spring:
+  application:
+    name: payment-service
+  datasource:
+    url: "${PAYMENT_DB_URL:jdbc:postgresql://localhost:5432/payment}"
+    username: "${PAYMENT_DB_USERNAME:root}"
+    password: "${PAYMENT_DB_PASSWORD:root}"
+  jpa:
+    hibernate:
+      ddl-auto: update
+server:
+  port: 8084
+  servlet:
+    context-path: /payment
+payment:
+  vnpay:
+    tmn-code: "${VNPAY_TMN_CODE:TESTTMN01}"
+    secret-key: "${VNPAY_SECRET_KEY:0123456789abcdef0123456789abcdef}"
+    pay-url: "${VNPAY_PAY_URL:https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}"
+    api-url: "${VNPAY_API_URL:https://sandbox.vnpayment.vn/merchant_webapi/api/transaction}"
+    return-url: "${VNPAY_RETURN_URL:https://localhost:8888/api/v1/payment/vnpay/return}"
+    server-ip: "${VNPAY_SERVER_IP:127.0.0.1}"
+jwt:
+  issuer: ${JWT_ISSUER:abug.com}
+  audience: ${JWT_AUDIENCE:order-system}
+  jwks-uri: ${JWT_JWKS_URI:http://localhost:8080/identity/oauth2/jwks}

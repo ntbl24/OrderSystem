@@ -1,105 +1,66 @@
-package com.abug.order.application.usecase;
+package com.abug.order.usecase;
 
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
-import java.math.BigDecimal;
-import java.util.List;
-import java.util.Optional;
-
+import com.abug.order.application.port.in.PaymentEventUseCase.PaymentEvent;
+import com.abug.order.application.port.out.OrderRepository;
+import com.abug.order.application.port.out.ProductStockPort;
+import com.abug.order.application.usecase.PaymentEventService;
+import com.abug.order.domain.*;
+import com.abug.order.domain.valueobject.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import com.abug.order.application.port.in.PaymentEventUseCase.PaymentEvent;
-import com.abug.order.application.port.out.ProductStockPort;
-import com.abug.order.application.port.out.OrderRepository;
-import com.abug.order.domain.Order;
-import com.abug.order.domain.valueobject.OrderId;
-import com.abug.order.domain.OrderItem;
-import com.abug.order.domain.OrderStatus;
-import com.abug.order.domain.ReservationStatus;
-import com.abug.payment.domain.PaymentId;
-import com.abug.product.domain.ProductId;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class PaymentEventServiceTest {
-    private static final OrderId ORDER_ID = OrderId.of("order");
-    private static final PaymentId PAYMENT_ID = PaymentId.of("payment");
-    private static final ProductId PRODUCT_ID = ProductId.of("product");
-    private static final PaymentEvent EVENT =
-            new PaymentEvent(ORDER_ID, PAYMENT_ID, new BigDecimal("130000"), "VND");
+    @Mock private OrderRepository orders;
+    @Mock private ProductStockPort inventory;
 
-    @Mock
-    OrderRepository orders;
-    @Mock
-    ProductStockPort inventory;
-    @Mock
-    Order order;
-    @InjectMocks
-    PaymentEventService service;
+    private final Instant now = Instant.parse("2026-12-05T10:00:00Z");
+    private PaymentEventService service;
 
     @BeforeEach
     void setUp() {
-        when(orders.lockById(ORDER_ID)).thenReturn(Optional.of(order));
+        service = new PaymentEventService(orders, inventory, Clock.fixed(now, ZoneOffset.UTC));
+    }
+
+    private Order pendingOrder() {
+        OrderItem item = OrderItem.create(ProductId.generate(), VariantId.generate(),
+                "Shoe", "SHOE-M", null, Map.of(), 100_000L, 1, now);
+        OrderAddress addr = OrderAddress.create("A", "0901234567", "123 Le Loi", null, null, "HCM", "VN", now);
+        return Order.createFromSnapshot(UserId.generate(), CartId.of(UUID.randomUUID()), "idem-1",
+                "VND", List.of(item), addr, 0L, 30_000L, 0L, "VNPAY", null, now, 900);
     }
 
     @Test
-    void paymentSucceeded_whenDeliveredTwice_consumesReservationOnce() {
-        when(order.acceptPayment(any(), any(), any(), any())).thenReturn(true, false);
-        when(order.getOrderStatus()).thenReturn(OrderStatus.PAID);
-        when(order.requiresReservationTransition(ReservationStatus.CONSUMED)).thenReturn(true);
-        when(order.getItems()).thenReturn(List.of(new OrderItem(PRODUCT_ID, "Product", "SKU", 1,
-                new BigDecimal("100000"))));
+    void paymentSucceeded_whenPending_shouldConfirmOrderAndRecordSingleTransactionIdempotently() {
+        Order order = pendingOrder();
+        PaymentId paymentId = PaymentId.of(UUID.randomUUID());
+        when(orders.lockById(order.getId())).thenReturn(Optional.of(order));
+        when(orders.save(any())).thenAnswer(i -> i.getArgument(0));
 
-        service.paymentSucceeded(EVENT);
-        service.paymentSucceeded(EVENT);
+        PaymentEvent event = new PaymentEvent(order.getId(), paymentId, BigDecimal.valueOf(130_000L), "VND");
+        service.paymentSucceeded(event);
+        service.paymentSucceeded(event);
 
-        verify(inventory).settle(List.of(new ProductStockPort.Line(PRODUCT_ID, 1)), "CONSUMED");
-        verify(order).transitionReservation(ReservationStatus.CONSUMED);
-        verify(orders, times(2)).save(order);
-    }
-
-    @Test
-    void paymentSucceeded_whenOrderExpired_releasesReservationForReview() {
-        when(order.acceptPayment(any(), any(), any(), any())).thenReturn(false);
-        when(order.getOrderStatus()).thenReturn(OrderStatus.PAYMENT_REVIEW);
-        when(order.getReservationStatus()).thenReturn(ReservationStatus.HELD, ReservationStatus.RELEASED);
-        when(order.requiresReservationTransition(ReservationStatus.RELEASED)).thenReturn(true, false);
-        when(order.getItems()).thenReturn(List.of(new OrderItem(PRODUCT_ID, "Product", "SKU", 1,
-                new BigDecimal("100000"))));
-
-        service.paymentSucceeded(EVENT);
-        service.paymentSucceeded(EVENT);
-
-        verify(inventory).settle(List.of(new ProductStockPort.Line(PRODUCT_ID, 1)), "RELEASED");
-        verify(order).transitionReservation(ReservationStatus.RELEASED);
-        verify(orders, times(2)).save(order);
-    }
-
-    @Test
-    void paymentRefunded_whenDeliveredTwice_returnsConsumedStockOnce() {
-        when(order.acceptPayment(any(), any(), any(), any())).thenReturn(true, false);
-        when(order.acceptRefund(any(), any(), any())).thenReturn(true, false);
-        when(order.getReservationStatus()).thenReturn(ReservationStatus.CONSUMED);
-        when(order.requiresReservationTransition(ReservationStatus.CONSUMED)).thenReturn(true);
-        when(order.requiresReservationTransition(ReservationStatus.RETURNED)).thenReturn(true);
-        when(order.getItems()).thenReturn(List.of(new OrderItem(PRODUCT_ID, "Product", "SKU", 1,
-                new BigDecimal("100000"))));
-
-        service.paymentSucceeded(EVENT);
-        service.paymentRefunded(EVENT);
-        service.paymentRefunded(EVENT);
-
-        verify(inventory).settle(List.of(new ProductStockPort.Line(PRODUCT_ID, 1)), "CONSUMED");
-        verify(inventory).settle(List.of(new ProductStockPort.Line(PRODUCT_ID, 1)), "RETURNED");
-        verify(order).transitionReservation(ReservationStatus.CONSUMED);
-        verify(order).transitionReservation(ReservationStatus.RETURNED);
-        verify(orders, times(3)).save(order);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.CONFIRMED);
+        assertThat(order.getPaymentStatus()).isEqualTo(PaymentStatus.PAID);
+        assertThat(order.capturedAmount()).isEqualTo(130_000L);
+        assertThat(order.getTransactions()).hasSize(1);
+        verify(inventory, times(1)).settle(eq(order.getId()), anyList(), eq("CONSUMED"));
     }
 }

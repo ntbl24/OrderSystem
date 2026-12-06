@@ -2,12 +2,12 @@ spring:
   application:
     name: order-service
   datasource:
-    url: "jdbc:/postgresql://localhost:5432/order"
-    username: "root"
-    password: "root"
+    url: "${ORDER_DB_URL:jdbc:postgresql://localhost:5432/order}"
+    username: "${ORDER_DB_USERNAME:root}"
+    password: "${ORDER_DB_PASSWORD:root}"
   jpa:
     hibernate:
-      ddl-auto: true
+      ddl-auto: update
 server:
   port: 8083
   servlet:
@@ -16,5 +16,8 @@ app:
   workers:
     enabled: false
   services:
-    product:
-      url: http://localhost:8081/api/v1/product
+    inventory:
+      url: ${INVENTORY_SERVICE_URL:http://localhost:8091/inventory}
+  order:
+    default-currency: VND
+    payment-expiry-seconds: 900

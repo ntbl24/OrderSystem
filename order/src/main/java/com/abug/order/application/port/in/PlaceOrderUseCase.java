@@ -1,23 +1,53 @@
 package com.abug.order.application.port.in;
 
-import java.math.BigDecimal;
-import java.util.List;
-
 import com.abug.order.domain.Order;
-import com.abug.order.domain.valueobject.ProductId;
 import com.abug.order.domain.UserId;
+import com.abug.order.domain.valueobject.CartId;
+import com.abug.order.domain.valueobject.ProductId;
+import com.abug.order.domain.valueobject.VariantId;
+
+import java.util.List;
+import java.util.Map;
 
 public interface PlaceOrderUseCase {
-    Order placeOrder(CreateOrder command);
+    Order placeFromSnapshot(CreateOrderFromSnapshotCommand command);
 
-    record CreateOrder(UserId ownerId, String sellerId, List<Line> lines, BigDecimal subtotal,
-                       String shippingAddress, String notes) {
-        public CreateOrder {
-            lines = List.copyOf(lines);
+    record CreateOrderFromSnapshotCommand(
+            CartId cartId,
+            String idempotencyKey,
+            UserId userId,
+            String currencyCode,
+            List<SnapshotItem> items,
+            SnapshotAddress shippingAddress,
+            long discountTotal,
+            long shippingTotal,
+            long taxTotal,
+            String paymentMethod,
+            String notes
+    ) {
+        public CreateOrderFromSnapshotCommand {
+            items = items == null ? List.of() : List.copyOf(items);
         }
     }
 
-    record Line(ProductId productId, String productName, String sku, int quantity,
-                BigDecimal unitPrice, BigDecimal subtotal) {
-    }
+    record SnapshotItem(
+            ProductId productId,
+            VariantId variantId,
+            String productName,
+            String sku,
+            String thumbnail,
+            Map<String, String> variantOptions,
+            long unitPrice,
+            int quantity
+    ) {}
+
+    record SnapshotAddress(
+            String recipientName,
+            String phone,
+            String addressLine,
+            String ward,
+            String district,
+            String province,
+            String countryCode
+    ) {}
 }

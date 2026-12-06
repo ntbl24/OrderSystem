@@ -1,71 +1,118 @@
-package com.abug.order.application.usecase;
+package com.abug.order.usecase;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.verify;
-
-import java.math.BigDecimal;
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.util.List;
-
+import com.abug.order.application.port.in.PlaceOrderUseCase.*;
+import com.abug.order.application.port.out.OrderRepository;
+import com.abug.order.application.usecase.PlaceOrderService;
+import com.abug.order.common.exception.AppException;
+import com.abug.order.common.exception.ErrorCode;
+import com.abug.order.domain.Order;
+import com.abug.order.domain.OrderStatus;
+import com.abug.order.domain.PaymentStatus;
+import com.abug.order.domain.UserId;
+import com.abug.order.domain.valueobject.CartId;
+import com.abug.order.domain.valueobject.ProductId;
+import com.abug.order.domain.valueobject.VariantId;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import com.abug.order.application.port.in.PlaceOrderUseCase.CreateOrder;
-import com.abug.order.application.port.in.PlaceOrderUseCase.Line;
-import com.abug.order.application.port.out.OrderRepository;
-import com.abug.order.domain.Order;
-import com.abug.order.domain.OrderItem;
-import com.abug.product.domain.ProductId;
-import com.abug.user.domain.UserId;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class PlaceOrderServiceTest {
     @Mock
-    OrderRepository orders;
-    @InjectMocks
-    PlaceOrderService service;
+    private OrderRepository orders;
+
+    private final Instant now = Instant.parse("2026-12-05T10:00:00Z");
+    private PlaceOrderService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new PlaceOrderService(orders, Clock.fixed(now, ZoneOffset.UTC), "VND", 900);
+    }
+
+    private CreateOrderFromSnapshotCommand sampleCommand(CartId cartId, String key) {
+        return new CreateOrderFromSnapshotCommand(
+                cartId,
+                key,
+                UserId.generate(),
+                "VND",
+                List.of(new SnapshotItem(
+                        ProductId.generate(),
+                        VariantId.generate(),
+                        "Running Shoe - M",
+                        "SHOE-M",
+                        null,
+                        Map.of("Size", "M"),
+                        150_000L,
+                        2
+                )),
+                new SnapshotAddress("Nguyen Van A", "0901234567", "123 Le Loi", "Ben Nghe", "District 1", "HCM", "VN"),
+                10_000L,
+                30_000L,
+                0L,
+                "VNPAY",
+                "Deliver in morning"
+        );
+    }
 
     @Test
-    void placeOrder_whenCheckoutSnapshotProvided_mapsLinesAndSavesOrder() {
-        var productId = ProductId.of("product");
-        var ownerId = UserId.of("00000000-0000-0000-0000-000000000001");
-        var line = new Line(productId, "Product", "SKU", 2,
-                new BigDecimal("50000"), new BigDecimal("100000"));
-        var command = new CreateOrder(ownerId, "seller", List.of(line), line.subtotal(),
-                "address", "notes");
-        var expectedOrder = mock(Order.class);
+    void placeFromSnapshot_whenValid_shouldComputeTotalsAndPersistPendingOrder() {
+        CartId cartId = CartId.of(UUID.randomUUID());
+        when(orders.findByIdempotencyKey("key-1")).thenReturn(Optional.empty());
+        when(orders.findByCartId(cartId)).thenReturn(Optional.empty());
+        when(orders.save(any())).thenAnswer(i -> i.getArgument(0));
 
-        try (MockedStatic<Order> orderFactory = mockStatic(Order.class)) {
-            orderFactory.when(() -> Order.place(eq(ownerId), eq("seller"), anyList(),
-                    eq(line.subtotal()), eq("address"), eq("notes"),
-                    any(Instant.class), any(LocalDateTime.class))).thenAnswer(invocation -> {
-                        List<OrderItem> items = invocation.getArgument(2);
-                        assertThat(items).singleElement().satisfies(item -> {
-                            assertThat(item.getProductId()).isEqualTo(productId);
-                            assertThat(item.getProductName()).isEqualTo("Product");
-                            assertThat(item.getSku()).isEqualTo("SKU");
-                            assertThat(item.getQuantity()).isEqualTo(2);
-                            assertThat(item.getUnitPrice()).isEqualByComparingTo("50000");
-                            assertThat(item.getSubtotal()).isEqualByComparingTo("100000");
-                        });
-                        return expectedOrder;
-                    });
-            when(orders.save(expectedOrder)).thenReturn(expectedOrder);
+        Order order = service.placeFromSnapshot(sampleCommand(cartId, "key-1"));
 
-            assertThat(service.placeOrder(command)).isSameAs(expectedOrder);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PENDING);
+        assertThat(order.getPaymentStatus()).isEqualTo(PaymentStatus.UNPAID);
+        assertThat(order.getSubtotal()).isEqualTo(300_000L);
+        assertThat(order.getTotal()).isEqualTo(320_000L);
+        assertThat(order.getExpiresAt()).isEqualTo(now.plusSeconds(900));
+        assertThat(order.getItems()).hasSize(1);
+    }
 
-            verify(orders).save(expectedOrder);
-        }
+    @Test
+    void placeFromSnapshot_whenSameIdempotencyKeyAndCart_shouldReturnExistingOrder() {
+        CartId cartId = CartId.of(UUID.randomUUID());
+        when(orders.findByIdempotencyKey("key-1")).thenReturn(Optional.empty());
+        when(orders.findByCartId(cartId)).thenReturn(Optional.empty());
+        when(orders.save(any())).thenAnswer(i -> i.getArgument(0));
+        Order first = service.placeFromSnapshot(sampleCommand(cartId, "key-1"));
+
+        when(orders.findByIdempotencyKey("key-1")).thenReturn(Optional.of(first));
+        Order second = service.placeFromSnapshot(sampleCommand(cartId, "key-1"));
+
+        assertThat(second).isSameAs(first);
+        verify(orders, times(1)).save(any());
+    }
+
+    @Test
+    void placeFromSnapshot_whenSameIdempotencyKeyDifferentCart_shouldThrowConflict() {
+        CartId cart1 = CartId.of(UUID.randomUUID());
+        CartId cart2 = CartId.of(UUID.randomUUID());
+        when(orders.findByIdempotencyKey("key-1")).thenReturn(Optional.empty());
+        when(orders.findByCartId(cart1)).thenReturn(Optional.empty());
+        when(orders.save(any())).thenAnswer(i -> i.getArgument(0));
+        Order first = service.placeFromSnapshot(sampleCommand(cart1, "key-1"));
+
+        when(orders.findByIdempotencyKey("key-1")).thenReturn(Optional.of(first));
+        assertThatThrownBy(() -> service.placeFromSnapshot(sampleCommand(cart2, "key-1")))
+                .isInstanceOfSatisfying(AppException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.IDEMPOTENCY_CONFLICT));
     }
 }

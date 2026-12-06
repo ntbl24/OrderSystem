@@ -1,33 +1,21 @@
 package com.abug.payment.application.port.out;
 
-import com.abug.order.domain.OrderId;
+import com.abug.payment.domain.OrderId;
 import com.abug.payment.domain.Payment;
 import com.abug.payment.domain.PaymentId;
-import com.abug.payment.domain.TransactionRef;
 
-import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 
 public interface PaymentRepository {
-    Optional<Payment> find(PaymentId id);
+    Optional<Payment> findById(PaymentId id);
 
-    Optional<Payment> byReference(TransactionRef reference);
+    Optional<Payment> lockById(PaymentId id);
 
-    Payment lock(PaymentId id);
+    Optional<Payment> findByOrderId(OrderId orderId);
 
-    void save(Payment payment);
+    Optional<Payment> findByAttemptIdempotencyKey(String idempotencyKey);
 
-    boolean orderSettled(OrderId orderId);
+    Optional<Payment> lockByAttemptProviderReference(String providerReference);
 
-    List<PaymentId> due(Instant now, int limit);
-
-    Work claim(PaymentId id, Instant now);
-
-    boolean ownsLease(PaymentId id, String token);
-
-    void complete(PaymentId id, String token, Instant nextAttempt, String outcome);
-
-    record Work(Payment payment, String token, int attempts, boolean abandonedRefund) {
-    }
+    Payment save(Payment payment);
 }

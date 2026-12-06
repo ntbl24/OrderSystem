@@ -2,8 +2,8 @@ package com.abug.order.domain.valueobject;
 
 import java.util.Objects;
 
-import com.abug.common.exception.AppException;
-import com.abug.common.exception.ErrorCode;
+import com.abug.order.common.exception.AppException;
+import com.abug.order.common.exception.ErrorCode;
 
 public record OrderNumber(String value) {
     public OrderNumber {

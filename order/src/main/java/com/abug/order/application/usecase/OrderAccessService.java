@@ -11,18 +11,24 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class OrderAccessService {
-
     private final CurrentUserPort currentUserPort;
 
+    public UserId currentBuyerId() {
+        return UserId.of(currentUserPort.currentUserId());
+    }
+
     public void owner(UserId id) {
-        UserId buyerId = UserId.of(currentUserPort.currentUserId());
-        if (!buyerId.equals(id))
+        UserId buyerId = currentBuyerId();
+        if (!buyerId.equals(id)) {
             throw new AppException(ErrorCode.ORDER_NOT_FOUND);
+        }
     }
 
     public Order owned(Order order) {
-        if (!currentUserPort.currentUserId().equals(order.getUserId().value()))
+        UserId buyerId = currentBuyerId();
+        if (order.getUserId() == null || !buyerId.equals(order.getUserId())) {
             throw new AppException(ErrorCode.ORDER_NOT_FOUND);
+        }
         return order;
     }
 }

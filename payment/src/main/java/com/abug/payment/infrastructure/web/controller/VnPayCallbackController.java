@@ -1,27 +1,38 @@
 package com.abug.payment.infrastructure.web.controller;
 
-import com.abug.payment.application.port.in.PaymentCallbackUseCase;
+import com.abug.payment.application.port.in.PaymentWebhookUseCase;
+import com.abug.payment.application.port.in.PaymentWebhookUseCase.ReturnView;
+import com.abug.payment.application.port.in.PaymentWebhookUseCase.WebhookAck;
+import com.abug.payment.application.port.out.PaymentProvider.WebhookRequest;
 import com.abug.payment.common.response.ApiResponse;
-import com.abug.payment.infrastructure.provider.VnPayCallbacks;
 import lombok.RequiredArgsConstructor;
 import org.springframework.util.MultiValueMap;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
 
 @RestController
 @RequiredArgsConstructor
 public class VnPayCallbackController {
-    private final VnPayCallbacks callbacks;
+    private final PaymentWebhookUseCase webhookUseCase;
 
-    @GetMapping("/vnpay/ipn")
-    public VnPayCallbacks.Acknowledgment ipn(@RequestParam MultiValueMap<String, String> params) {
-        return callbacks.ipn(params);
+    @PostMapping("/webhooks/{provider}")
+    public WebhookAck webhook(
+            @PathVariable String provider,
+            @RequestParam Map<String, String> params,
+            @RequestBody(required = false) String rawBody,
+            @RequestHeader Map<String, String> headers
+    ) {
+        return webhookUseCase.handleWebhook(provider, new WebhookRequest(params, rawBody, headers));
     }
 
-    @GetMapping({ "/vnpay/return", "/callback/vnpay" })
-    public ApiResponse<PaymentCallbackUseCase.ReturnView> returnView(@RequestParam MultiValueMap<String, String> params) {
-        return ApiResponse.success(callbacks.returnView(params));
+    @GetMapping("/vnpay/ipn")
+    public WebhookAck vnpayIpn(@RequestParam MultiValueMap<String, String> params) {
+        return webhookUseCase.handleWebhook("vnpay", new WebhookRequest(params.toSingleValueMap(), null, Map.of()));
+    }
+
+    @GetMapping({"/vnpay/return", "/callback/vnpay"})
+    public ApiResponse<ReturnView> vnpayReturn(@RequestParam MultiValueMap<String, String> params) {
+        return ApiResponse.success(webhookUseCase.returnView("vnpay", new WebhookRequest(params.toSingleValueMap(), null, Map.of())));
     }
 }

@@ -1,84 +1,133 @@
 package com.abug.order;
 
+import com.abug.order.application.port.in.InternalOrderUseCase;
 import com.abug.order.application.port.in.OrderQueryUseCase;
+import com.abug.order.application.port.in.PlaceOrderUseCase;
 import com.abug.order.application.port.in.UpdateOrderUseCase;
-import com.abug.order.domain.Order;
-import com.abug.order.domain.valueobject.OrderId;
-import com.abug.order.domain.valueobject.OrderNumber;
-import com.abug.order.domain.UserId;
-import com.abug.order.domain.PaymentStatus;
-import com.abug.order.domain.OrderStatus;
-import com.abug.order.domain.ReservationStatus;
+import com.abug.order.domain.*;
+import com.abug.order.domain.valueobject.*;
+import com.abug.order.infrastructure.configuration.CustomJwtDecoder;
+import com.abug.order.infrastructure.configuration.SecurityConfig;
+import com.abug.order.infrastructure.web.controller.AdminOrderController;
+import com.abug.order.infrastructure.web.controller.InternalOrderController;
 import com.abug.order.infrastructure.web.controller.OrderController;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import java.math.BigDecimal;
+
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.List;
-import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import java.util.Map;
+import java.util.UUID;
 
-@ExtendWith(MockitoExtension.class)
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(controllers = {OrderController.class, AdminOrderController.class, InternalOrderController.class})
+@Import(SecurityConfig.class)
 class OrderControllerTest {
-    private static final String BUYER_ID = "00000000-0000-0000-0000-000000000001";
+    @Autowired
+    private MockMvc mvc;
 
-    @Mock
-    OrderQueryUseCase orders;
-    UpdateOrderUseCase updateOrderUseCase;
-    MockMvc mvc;
-    Order order;
+    @MockitoBean private OrderQueryUseCase orderQueryUseCase;
+    @MockitoBean private UpdateOrderUseCase updateOrderUseCase;
+    @MockitoBean private PlaceOrderUseCase placeOrderUseCase;
+    @MockitoBean private InternalOrderUseCase internalOrderUseCase;
+    @MockitoBean private CustomJwtDecoder customJwtDecoder;
+
+    private Order order;
+    private UUID buyerId;
 
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.standaloneSetup(new OrderController(orders)).build();
-        OrderId id = OrderId.of("order-id");
-        order = new Order(id, UserId.of(BUYER_ID), OrderNumber.fromOrderId(id),
-                new BigDecimal("100000"), new BigDecimal("30000"), "address", "VNPAY",
-                PaymentStatus.UNPAID, OrderStatus.UNPAID, LocalDateTime.of(2026, 10, 22, 10, 0), null, null,
-                "seller", Instant.parse("2026-10-22T05:00:00Z"), null, null, false, ReservationStatus.HELD, 1L);
+        Instant now = Instant.parse("2026-12-05T10:00:00Z");
+        buyerId = UUID.randomUUID();
+        OrderItem item = OrderItem.create(ProductId.generate(), VariantId.generate(),
+                "Running Shoe", "SHOE-M", null, Map.of("Size", "M"), 150_000L, 2, now);
+        OrderAddress addr = OrderAddress.create("Nguyen Van A", "0901234567", "123 Le Loi",
+                "Ben Nghe", "District 1", "HCM", "VN", now);
+        order = Order.createFromSnapshot(UserId.of(buyerId), CartId.of(UUID.randomUUID()),
+                "idem-1", "VND", List.of(item), addr, 0L, 30_000L, 0L, "VNPAY", null, now, 900);
     }
 
     @Test
-    void getOrderById_returnsIdentifiersMoneyAndStatusFields() throws Exception {
-        when(orders.getOrderById(order.getId())).thenReturn(order);
-
-        mvc.perform(get("/api/v1/orders/{id}", order.getId().toString()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.id").value(order.getId().toString()))
-                .andExpect(jsonPath("$.data.userId").value(BUYER_ID))
-                .andExpect(jsonPath("$.data.sellerId").value("seller"))
-                .andExpect(jsonPath("$.data.orderNumber").value(order.getOrderNumber().toString()))
-                .andExpect(jsonPath("$.data.subtotal").value(100000))
-                .andExpect(jsonPath("$.data.shippingCost").value(30000))
-                .andExpect(jsonPath("$.data.total").value(130000))
-                .andExpect(jsonPath("$.data.paymentMethod").value("VNPAY"))
-                .andExpect(jsonPath("$.data.paymentStatus").value("UNPAID"))
-                .andExpect(jsonPath("$.data.orderStatus").value("UNPAID"));
-    }
-
-    @Test
-    void orderNumberUserListAndCancel_preserveRoutesAndResponseMapping() throws Exception {
-        when(orders.getOrderByOrderNumber(order.getOrderNumber())).thenReturn(order);
-        when(orders.getOrdersByUserId(order.getUserId())).thenReturn(List.of(order));
-        when(updateOrderUseCase.cancelOrder(order.getId())).thenAnswer(call -> {
-            order.cancel();
+    void buyerEndpoints_whenAuthenticated_shouldReturnOrdersAndCancel() throws Exception {
+        var buyerJwt = jwt().jwt(j -> j.subject(buyerId.toString()));
+        when(orderQueryUseCase.getMyOrders()).thenReturn(List.of(order));
+        when(orderQueryUseCase.getOrderById(order.getId())).thenReturn(order);
+        when(updateOrderUseCase.cancelOrder(eq(order.getId()), any())).thenAnswer(i -> {
+            order.cancel("Changed mind", Instant.now());
             return order;
         });
 
-        mvc.perform(get("/api/v1/orders/number/{number}", order.getOrderNumber().toString()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.id").value(order.getId().toString()));
-        mvc.perform(get("/api/v1/orders/user/{userId}", BUYER_ID))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].id").value(order.getId().toString()));
-        mvc.perform(post("/api/v1/orders/{id}/cancel", order.getId().toString()))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.orderStatus").value("CANCELLED"));
-        verify(updateOrderUseCase).cancelOrder(order.getId());
+        mvc.perform(get("/orders").with(buyerJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(order.getId().value().toString()));
+
+        mvc.perform(get("/orders/{id}", order.getId().value()).with(buyerJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("PENDING"))
+                .andExpect(jsonPath("$.data.total").value(330_000));
+
+        mvc.perform(post("/orders/{id}/cancel", order.getId().value())
+                        .with(buyerJwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Changed mind\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CANCELED"));
+    }
+
+    @Test
+    void adminEndpoints_whenNotAdmin_shouldReturn403() throws Exception {
+        mvc.perform(get("/admin/orders").with(jwt().jwt(j -> j.subject(buyerId.toString()))))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(orderQueryUseCase);
+    }
+
+    @Test
+    void adminEndpoints_whenAdmin_shouldReturnPage() throws Exception {
+        when(orderQueryUseCase.listForAdmin(eq(null), any())).thenReturn(new PageImpl<>(List.of(order)));
+
+        mvc.perform(get("/admin/orders").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].orderNumber").value(order.getOrderNumber().value()));
+    }
+
+    @Test
+    void internalEndpoints_whenMissingAuthority_shouldReturn403() throws Exception {
+        mvc.perform(post("/internal/orders/{id}/confirm", order.getId().value())
+                        .with(jwt().jwt(j -> j.subject(buyerId.toString()))))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(internalOrderUseCase);
+    }
+
+    @Test
+    void internalEndpoints_whenAuthorized_shouldConfirmAndRecordTransaction() throws Exception {
+        var internalJwt = jwt().authorities(new SimpleGrantedAuthority("order:internal"));
+        when(internalOrderUseCase.confirmOrder(order.getId())).thenReturn(order);
+        when(internalOrderUseCase.recordTransaction(eq(order.getId()), any())).thenReturn(order);
+
+        mvc.perform(post("/internal/orders/{id}/confirm", order.getId().value()).with(internalJwt))
+                .andExpect(status().isOk());
+
+        mvc.perform(post("/internal/orders/{id}/transactions", order.getId().value())
+                        .with(internalJwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"paymentId\":\"" + UUID.randomUUID() + "\",\"transactionType\":\"CAPTURE\",\"amount\":330000,\"currencyCode\":\"VND\",\"referenceId\":\"txn_1\"}"))
+                .andExpect(status().isOk());
     }
 }

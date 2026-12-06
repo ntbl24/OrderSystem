@@ -32,6 +32,9 @@ public enum ErrorCode {
 
     // 1005: Lỗi xung đột / Đã tồn tại / Concurrency - dùng chung 1 mã 1005 (HTTP 409)
     CONFLICT(-1009, "Conflicting operation", HttpStatus.CONFLICT),
+    ORDER_EXISTED(-1010, "Order already exists for this cart", HttpStatus.CONFLICT),
+    ORDER_EXPIRED(-1009, "Order has expired", HttpStatus.CONFLICT),
+    INVALID_STATE_TRANSITION(-1009, "Invalid order state transition", HttpStatus.CONFLICT),
     PRODUCT_EXISTED(-1010, "Product already existed", HttpStatus.CONFLICT),
     CART_EXISTED(-1010, "Cart already exists", HttpStatus.CONFLICT),
     USER_EXISTED(-1010, "User already exists", HttpStatus.CONFLICT),

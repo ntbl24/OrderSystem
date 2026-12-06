@@ -1,117 +1,135 @@
 package com.abug.payment.infrastructure.persistence;
 
-import com.abug.payment.domain.Payment;
+import com.abug.payment.domain.PaymentStatus;
 import jakarta.persistence.*;
-import java.math.BigDecimal;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
-import org.hibernate.annotations.CreationTimestamp;
-
-@lombok.Getter
 @Entity
-@Table(name = "payment_attempts")
+@Table(
+        name = "payment",
+        indexes = {
+                @Index(name = "idx_payment_order_id", columnList = "order_id")
+        }
+)
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class PaymentJpaEntity {
     @Id
+    @Column(updatable = false, nullable = false)
     private UUID id;
-    @Version
-    private Long version;
+
     @Column(name = "order_id", nullable = false)
     private UUID orderId;
-    @Column(name = "buyer_id", nullable = false)
-    private UUID buyerId;
-    @Column(nullable = false, precision = 19, scale = 0)
-    private BigDecimal amount;
-    @Column(nullable = false, length = 3)
-    private String currency;
-    @Column(name = "transaction_ref", nullable = false, unique = true, length = 32)
-    private String transactionRef;
-    @Column(name = "created_at", nullable = false)
-    @CreationTimestamp
+
+    @Column(name = "user_id")
+    private UUID userId;
+
+    @Column(name = "amount", nullable = false)
+    private long amount;
+
+    @Column(name = "currency_code", nullable = false, length = 3)
+    private String currencyCode;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 32)
+    private PaymentStatus status;
+
+    @Column(name = "captured_amount", nullable = false)
+    private long capturedAmount;
+
+    @Column(name = "refunded_amount", nullable = false)
+    private long refundedAmount;
+
+    @Version
+    @Column(name = "row_version", nullable = false)
+    private Long rowVersion;
+
+    @Column(name = "created_at", updatable = false, nullable = false)
     private Instant createdAt;
-    @Column(name = "expires_at", nullable = false)
-    private Instant expiresAt;
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 24)
-    private Payment.Status status;
-    @Column(name = "provider_transaction_no")
-    private String providerTransactionNo;
-    @Enumerated(EnumType.STRING)
-    @Column(name = "refund_status", nullable = false, length = 24)
-    private Payment.RefundStatus refundStatus;
-    @Column(name = "refund_request_id", unique = true, length = 32)
-    private String refundRequestId;
-    @Column(name = "refund_actor")
-    private String refundActor;
-    @Column(name = "refund_reason", length = 255)
-    private String refundReason;
-    @Column(name = "refund_created_at")
-    private Instant refundCreatedAt;
-    @Column(name = "next_attempt", nullable = false)
-    private Instant nextAttempt;
-    @Column(name = "lease_until")
-    private Instant leaseUntil;
-    @Column(name = "lease_token")
-    private String leaseToken;
-    @Column(nullable = false)
-    private int attempts;
-    @Column(name = "last_outcome", length = 64)
-    private String lastOutcome;
 
-    protected PaymentJpaEntity() {
-    }
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
 
-    static PaymentJpaEntity create(UUID id, Instant createdAt) {
-        var entity = new PaymentJpaEntity();
-        entity.id = id;
-        entity.nextAttempt = createdAt.plusSeconds(60);
-        return entity;
-    }
+    @OneToMany(mappedBy = "payment", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("createdAt ASC, id ASC")
+    private List<PaymentAttemptEntity> attempts = new ArrayList<>();
 
-    void update(UUID orderId, UUID buyerId, BigDecimal amount, String currency, String transactionRef, Instant createdAt, Instant expiresAt, Payment.Status status, String providerTransactionNo, Payment.RefundStatus refundStatus, String refundRequestId, String refundActor, String refundReason, Instant refundCreatedAt) {
+    @OneToMany(mappedBy = "payment", cascade = CascadeType.ALL)
+    @OrderBy("createdAt ASC, id ASC")
+    private List<PaymentTransactionEntity> transactions = new ArrayList<>();
+
+    @OneToMany(mappedBy = "payment", cascade = CascadeType.ALL)
+    @OrderBy("createdAt ASC, id ASC")
+    private List<RefundEntity> refunds = new ArrayList<>();
+
+    PaymentJpaEntity(
+            UUID id,
+            UUID orderId,
+            UUID userId,
+            long amount,
+            String currencyCode,
+            PaymentStatus status,
+            long capturedAmount,
+            long refundedAmount,
+            Instant createdAt,
+            Instant updatedAt
+    ) {
+        this.id = id;
         this.orderId = orderId;
-        this.buyerId = buyerId;
+        this.userId = userId;
         this.amount = amount;
-        this.currency = currency;
-        this.transactionRef = transactionRef;
+        this.currencyCode = currencyCode;
         this.createdAt = createdAt;
-        this.expiresAt = expiresAt;
+        updateMutable(status, capturedAmount, refundedAmount, updatedAt);
+    }
+
+    void updateMutable(PaymentStatus status, long capturedAmount, long refundedAmount, Instant updatedAt) {
         this.status = status;
-        this.providerTransactionNo = providerTransactionNo;
-        if (this.refundStatus != refundStatus && refundStatus == Payment.RefundStatus.REQUESTED) {
-            attempts = 0;
-            nextAttempt = refundCreatedAt;
+        this.capturedAmount = capturedAmount;
+        this.refundedAmount = refundedAmount;
+        this.updatedAt = updatedAt;
+    }
+
+    void syncAttempts(List<PaymentAttemptEntity> latestAttempts) {
+        var byId = this.attempts.stream().collect(java.util.stream.Collectors.toMap(PaymentAttemptEntity::getId, a -> a));
+        for (PaymentAttemptEntity candidate : latestAttempts) {
+            PaymentAttemptEntity existing = byId.get(candidate.getId());
+            if (existing == null) {
+                candidate.attachTo(this);
+                this.attempts.add(candidate);
+            } else {
+                existing.updateFrom(candidate);
+            }
         }
-        this.refundStatus = refundStatus;
-        this.refundRequestId = refundRequestId;
-        this.refundActor = refundActor;
-        this.refundReason = refundReason;
-        this.refundCreatedAt = refundCreatedAt;
     }
 
-    record ReconciliationLease(String token, int attempts) {
+    void appendTransactions(List<PaymentTransactionEntity> latestTransactions) {
+        var existingIds = this.transactions.stream().map(PaymentTransactionEntity::getId).collect(java.util.stream.Collectors.toSet());
+        for (PaymentTransactionEntity tx : latestTransactions) {
+            if (!existingIds.contains(tx.getId())) {
+                tx.attachTo(this);
+                this.transactions.add(tx);
+            }
+        }
     }
 
-    ReconciliationLease claimReconciliation(Instant now) {
-        if (nextAttempt.isAfter(now) || (leaseUntil != null && !leaseUntil.isBefore(now)))
-            return null;
-        leaseToken = java.util.UUID.randomUUID().toString();
-        leaseUntil = now.plusSeconds(120);
-        attempts++;
-        return new ReconciliationLease(leaseToken, attempts);
+    void syncRefunds(List<RefundEntity> latestRefunds) {
+        var byId = this.refunds.stream().collect(java.util.stream.Collectors.toMap(RefundEntity::getId, r -> r));
+        for (RefundEntity candidate : latestRefunds) {
+            RefundEntity existing = byId.get(candidate.getId());
+            if (existing == null) {
+                candidate.attachTo(this);
+                this.refunds.add(candidate);
+            } else {
+                existing.updateFrom(candidate);
+            }
+        }
     }
-
-    boolean ownsLease(String token) {
-        return java.util.Objects.equals(leaseToken, token);
-    }
-
-    void completeReconciliation(String token, Instant next, String outcome) {
-        if (!ownsLease(token))
-            return;
-        leaseToken = null;
-        leaseUntil = null;
-        nextAttempt = next;
-        lastOutcome = outcome;
-    }
-
 }

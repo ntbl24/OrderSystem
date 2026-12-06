@@ -1,26 +1,34 @@
 package com.abug.order.infrastructure.web.dto;
 
-import java.math.BigDecimal;
-
 import com.abug.order.domain.OrderItem;
-import lombok.Data;
 
-@Data
-public class OrderItemResponse {
-    private String productId;
-    private String productName;
-    private String sku;
-    private int quantity;
-    private BigDecimal unitPrice;
-    private BigDecimal subtotal;
-    public static OrderItemResponse from(OrderItem result) {
-        var response = new OrderItemResponse();
-        response.setProductId(result.getProductId().toString());
-        response.setProductName(result.getProductName());
-        response.setSku(result.getSku());
-        response.setQuantity(result.getQuantity());
-        response.setUnitPrice(result.getUnitPrice());
-        response.setSubtotal(result.getSubtotal());
-        return response;
+import java.util.Map;
+import java.util.UUID;
+
+public record OrderItemResponse(
+        UUID id,
+        UUID productId,
+        UUID variantId,
+        String productName,
+        String sku,
+        String thumbnail,
+        Map<String, String> variantOptions,
+        long unitPrice,
+        int quantity,
+        long subtotal
+) {
+    public static OrderItemResponse from(OrderItem item) {
+        return new OrderItemResponse(
+                item.getId(),
+                item.getProductId().value(),
+                item.getVariantId().value(),
+                item.getProductName(),
+                item.getSku(),
+                item.getThumbnail(),
+                item.getVariantOptions(),
+                item.getUnitPrice(),
+                item.getQuantity(),
+                item.getSubtotal()
+        );
     }
 }

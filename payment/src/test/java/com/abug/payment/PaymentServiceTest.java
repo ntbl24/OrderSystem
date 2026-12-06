@@ -1,178 +1,174 @@
 package com.abug.payment;
-import com.abug.common.application.port.CurrentBuyerPort;
-import com.abug.common.application.port.IdempotencyPort;
-import com.abug.common.application.port.OutboxPort;
-import com.abug.common.exception.AppException;
-import com.abug.payment.application.usecase.*;
-import com.abug.payment.application.port.in.*;
-import com.abug.payment.application.port.out.*;
-import com.abug.payment.domain.Payment;
-import com.abug.payment.domain.PaymentId;
-import com.abug.payment.domain.TransactionRef;
-import tools.jackson.databind.json.JsonMapper;
-import org.junit.jupiter.api.*;
+
+import com.abug.payment.application.port.in.PaymentUseCase.CreatePaymentCommand;
+import com.abug.payment.application.port.out.CurrentUserPort;
+import com.abug.payment.application.port.out.PaymentProvider;
+import com.abug.payment.application.port.out.PaymentProvider.*;
+import com.abug.payment.application.port.out.PaymentProvider.PaymentProviderResult.Outcome;
+import com.abug.payment.application.port.out.PaymentRepository;
+import com.abug.payment.application.usecase.PaymentProviderRegistry;
+import com.abug.payment.application.usecase.PaymentService;
+import com.abug.payment.application.usecase.PaymentWebhookService;
+import com.abug.payment.common.exception.AppException;
+import com.abug.payment.common.exception.ErrorCode;
+import com.abug.payment.domain.*;
+import com.abug.payment.infrastructure.config.VNPayConfig;
+import com.abug.payment.infrastructure.provider.VnPayPaymentProviderAdapter;
+import okhttp3.OkHttpClient;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.*;
+import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import java.math.BigDecimal;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.*;
-import static org.assertj.core.api.Assertions.*;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+
 @ExtendWith(MockitoExtension.class)
 class PaymentServiceTest {
-    private static final PaymentId PAYMENT_ID = PaymentId.of("payment");
-    private static final TransactionRef TRANSACTION_REF = TransactionRef.of("ref");
-    @Mock CurrentBuyerPort buyer; @Mock IdempotencyPort keys; @Mock OutboxPort outbox;
-    @Mock PayableOrderPort orders; @Mock PaymentRepository store; @Mock PaymentGateway gateway;
-    CreatePaymentService create; PaymentQueryService query; RefundPaymentService refunds; PaymentCallbackService callbacks;
-    @BeforeEach void setup() {
-        create = new CreatePaymentService(buyer, orders, keys, store, gateway);
-        query = new PaymentQueryService(buyer, store);
-        refunds = new RefundPaymentService(buyer, keys, orders, store, outbox, JsonMapper.builder().build());
-        callbacks = new PaymentCallbackService(orders, store, outbox, JsonMapper.builder().build());
+    @Mock private PaymentRepository payments;
+    @Mock private CurrentUserPort currentUser;
+
+    private final Instant now = Instant.parse("2026-12-06T09:00:00Z");
+    private final Clock clock = Clock.fixed(now, ZoneOffset.UTC);
+
+    private VnPayPaymentProviderAdapter vnPayAdapter;
+    private PaymentService paymentService;
+    private PaymentWebhookService webhookService;
+
+    @BeforeEach
+    void setUp() {
+        VNPayConfig config = new VNPayConfig(
+                "TESTTMN01",
+                "0123456789abcdef0123456789abcdef",
+                "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html",
+                "https://sandbox.vnpayment.vn/merchant_webapi/api/transaction",
+                "https://localhost:8888/api/v1/payment/vnpay/return",
+                "127.0.0.1"
+        );
+        vnPayAdapter = new VnPayPaymentProviderAdapter(config, new OkHttpClient(), JsonMapper.builder().build());
+        PaymentProviderRegistry registry = new PaymentProviderRegistry(List.of(vnPayAdapter));
+        paymentService = new PaymentService(payments, registry, currentUser, clock);
+        webhookService = new PaymentWebhookService(registry, payments, clock);
     }
-    private void executeIdempotentAction() {
-        when(keys.execute(anyString(), anyString(), anyString(), any(), eq(PaymentResult.class), any()))
-                .thenAnswer(invocation -> ((java.util.function.Supplier<?>) invocation.getArgument(5)).get());
+
+    @Test
+    void createPaymentAndInitiate_withVnPay_shouldGenerateSignedCheckoutUrlAndBeIdempotent() {
+        OrderId orderId = OrderId.generate();
+        UserId userId = UserId.generate();
+        when(payments.findByAttemptIdempotencyKey("idem-1")).thenReturn(Optional.empty());
+        when(payments.findByOrderId(orderId)).thenReturn(Optional.empty());
+        when(payments.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        Payment payment = paymentService.createPaymentAndInitiate(new CreatePaymentCommand(
+                orderId, userId, 250_000L, "VND", "vnpay", "idem-1", "127.0.0.1", null));
+
+        assertThat(payment.getStatus()).isEqualTo(PaymentStatus.PENDING);
+        assertThat(payment.getAttempts()).hasSize(1);
+        PaymentAttempt attempt = payment.getAttempts().getFirst();
+        assertThat(attempt.getStatus()).isEqualTo(AttemptStatus.REQUIRES_ACTION);
+        assertThat(attempt.getCheckoutUrl()).contains("vnp_Amount=25000000").contains("vnp_SecureHash=");
+
+        when(payments.findByAttemptIdempotencyKey("idem-1")).thenReturn(Optional.of(payment));
+        Payment replay = paymentService.createPaymentAndInitiate(new CreatePaymentCommand(
+                orderId, userId, 250_000L, "VND", "vnpay", "idem-1", "127.0.0.1", null));
+        assertThat(replay).isSameAs(payment);
     }
-    @Test void create_newAttempt_persistsExactAmountAndReturnsProviderUrl() {
-        when(buyer.buyerId()).thenReturn("00000000-0000-0000-0000-000000000001");
-        when(orders.lockForPayment(com.abug.order.domain.OrderId.of("order"), com.abug.user.domain.UserId.of("00000000-0000-0000-0000-000000000001"))).thenReturn(new PayableOrderPort.PayableOrder(
-                com.abug.order.domain.OrderId.of("order"), com.abug.user.domain.UserId.of("00000000-0000-0000-0000-000000000001"), new BigDecimal("123456789"), "VND", java.time.Instant.now().plusSeconds(300)));
-        when(gateway.paymentUrl(any(), eq("127.0.0.1"))).thenReturn("https://provider.test/pay");
-        executeIdempotentAction();
-        var result = create.create(new CreatePaymentCommand(com.abug.order.domain.OrderId.of("order"), "key", "127.0.0.1"));
-        assertThat(result.amount()).isEqualByComparingTo("123456789");
-        assertThat(result.paymentUrl()).isEqualTo("https://provider.test/pay");
-        assertThat(result.status()).isEqualTo("PENDING");
-        var sequence = inOrder(orders, keys, store, gateway);
-        sequence.verify(orders).lockForCallback(com.abug.order.domain.OrderId.of("order"));
-        sequence.verify(keys).execute(eq("00000000-0000-0000-0000-000000000001"), eq("PAYMENT_ATTEMPT"), eq("key"),
-                eq(java.util.Map.of("orderId", com.abug.order.domain.OrderId.of("order").toString())), eq(PaymentResult.class), any());
-        sequence.verify(orders).lockForPayment(com.abug.order.domain.OrderId.of("order"), com.abug.user.domain.UserId.of("00000000-0000-0000-0000-000000000001"));
-        sequence.verify(store).orderSettled(com.abug.order.domain.OrderId.of("order"));
-        sequence.verify(store).save(argThat(payment -> payment.providerAmount() == 12345678900L));
-        sequence.verify(gateway).paymentUrl(any(), eq("127.0.0.1"));
-        verifyNoInteractions(outbox);
+
+    @Test
+    void webhook_whenValidSignedVnPayIpn_shouldCaptureAndRejectDuplicate() {
+        OrderId orderId = OrderId.generate();
+        Payment payment = Payment.create(orderId, UserId.generate(), 250_000L, "VND", now);
+        PaymentAttempt attempt = payment.addAttempt("vnpay", "REF123", AttemptStatus.REQUIRES_ACTION, "idem-1", null, now.plusSeconds(900), now);
+
+        // Build valid signed VNPay params by initiating and signing a callback map
+        var init = vnPayAdapter.initiate(new PaymentInitiationCommand("REF123", 250_000L, "VND", "127.0.0.1", now, now.plusSeconds(900)));
+        String query = init.checkoutUrl().substring(init.checkoutUrl().indexOf('?') + 1);
+        Map<String, String> signedParams = new TreeMap<>();
+        signedParams.put("vnp_TmnCode", "TESTTMN01");
+        signedParams.put("vnp_TxnRef", "REF123");
+        signedParams.put("vnp_Amount", "25000000");
+        signedParams.put("vnp_CurrCode", "VND");
+        signedParams.put("vnp_ResponseCode", "00");
+        signedParams.put("vnp_TransactionStatus", "00");
+        signedParams.put("vnp_TransactionNo", "14567890");
+        // Extract vnp_SecureHash using a signed test request via tampered vs valid check:
+        // Re-sign using VnPayPaymentProviderAdapter's initiate/verify contract? Let's sign with the same secret!
+        String canonical = "vnp_Amount=25000000&vnp_CurrCode=VND&vnp_ResponseCode=00&vnp_TmnCode=TESTTMN01&vnp_TransactionNo=14567890&vnp_TransactionStatus=00&vnp_TxnRef=REF123";
+        signedParams.put("vnp_SecureHash", hmacSha512("0123456789abcdef0123456789abcdef", canonical));
+
+        when(payments.lockByAttemptProviderReference("REF123")).thenReturn(Optional.of(payment));
+        when(payments.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        var ack1 = webhookService.handleWebhook("vnpay", new WebhookRequest(signedParams, null, Map.of()));
+        assertThat(ack1.rspCode()).isEqualTo("00");
+        assertThat(payment.getStatus()).isEqualTo(PaymentStatus.PAID);
+        assertThat(payment.getCapturedAmount()).isEqualTo(250_000L);
+        assertThat(attempt.getStatus()).isEqualTo(AttemptStatus.CAPTURED);
+
+        // Duplicate IPN
+        var ack2 = webhookService.handleWebhook("vnpay", new WebhookRequest(signedParams, null, Map.of()));
+        assertThat(ack2.rspCode()).isEqualTo("02");
+        assertThat(payment.getTransactions()).hasSize(1);
     }
-    @Test void create_idempotencyReplay_returnsOriginalResultWithoutNewAttempt() {
-        when(buyer.buyerId()).thenReturn("00000000-0000-0000-0000-000000000001");
-        var original = PaymentResult.from(PaymentTestFixtures.pending(BigDecimal.TEN), "original-url");
-        when(keys.execute(eq("00000000-0000-0000-0000-000000000001"), eq("PAYMENT_ATTEMPT"), eq("key"),
-                eq(java.util.Map.of("orderId", com.abug.order.domain.OrderId.of("order").toString())), eq(PaymentResult.class), any())).thenReturn(original);
-        assertThat(create.create(new CreatePaymentCommand(com.abug.order.domain.OrderId.of("order"), "key", "new-ip"))).isSameAs(original);
-        verify(orders).lockForCallback(com.abug.order.domain.OrderId.of("order"));
-        verify(orders, never()).lockForPayment(any(), any());
-        verifyNoInteractions(store, gateway, outbox);
+
+    @Test
+    void webhook_whenTamperedSignature_shouldRejectWith97() {
+        Map<String, String> tampered = Map.of(
+                "vnp_TmnCode", "TESTTMN01",
+                "vnp_TxnRef", "REF123",
+                "vnp_Amount", "25000000",
+                "vnp_CurrCode", "VND",
+                "vnp_ResponseCode", "00",
+                "vnp_TransactionStatus", "00",
+                "vnp_TransactionNo", "14567890",
+                "vnp_SecureHash", "deadbeef"
+        );
+
+        var ack = webhookService.handleWebhook("vnpay", new WebhookRequest(tampered, null, Map.of()));
+        assertThat(ack.rspCode()).isEqualTo("97");
+        verifyNoInteractions(payments);
     }
-    @Test void create_alreadySettled_rejectsWithoutSaving() {
-        when(buyer.buyerId()).thenReturn("00000000-0000-0000-0000-000000000001");
-        when(orders.lockForPayment(com.abug.order.domain.OrderId.of("order"), com.abug.user.domain.UserId.of("00000000-0000-0000-0000-000000000001"))).thenReturn(new PayableOrderPort.PayableOrder(
-                com.abug.order.domain.OrderId.of("order"), com.abug.user.domain.UserId.of("00000000-0000-0000-0000-000000000001"), BigDecimal.TEN, "VND", java.time.Instant.now().plusSeconds(300)));
-        when(store.orderSettled(com.abug.order.domain.OrderId.of("order"))).thenReturn(true);
-        executeIdempotentAction();
-        assertThatThrownBy(() -> create.create(new CreatePaymentCommand(com.abug.order.domain.OrderId.of("order"), "key", "ip"))).isInstanceOf(AppException.class)
-                .hasMessage("Order already paid");
-        verify(store, never()).save(any()); verifyNoInteractions(gateway, outbox);
+
+    @Test
+    void refund_whenExceedsCapturedAmount_shouldThrowRefundExceedsCaptured() {
+        Payment payment = Payment.create(OrderId.generate(), UserId.generate(), 200_000L, "VND", now);
+        PaymentAttempt attempt = payment.addAttempt("vnpay", "REF123", AttemptStatus.REQUIRES_ACTION, "idem-1", null, now.plusSeconds(900), now);
+        payment.recordCaptured(attempt.getId(), 200_000L, "14567890", "cap-1", now);
+        when(payments.lockById(payment.getId())).thenReturn(Optional.of(payment));
+
+        assertThatThrownBy(() -> paymentService.refund(payment.getId(), 250_000L, "Over refund", "admin", "ref-1"))
+                .isInstanceOfSatisfying(AppException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.REFUND_EXCEEDS_CAPTURED));
     }
-    @Test void get_otherBuyer_cannotReadPayment() {
-        when(buyer.buyerId()).thenReturn("other");
-        when(store.find(PAYMENT_ID)).thenReturn(Optional.of(PaymentTestFixtures.pending(BigDecimal.TEN)));
-        assertThatThrownBy(() -> query.get(PAYMENT_ID))
-                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
-        verifyNoInteractions(gateway, outbox);
+
+    @Test
+    void vnPay_whenStandaloneAuthorizeOrCapture_shouldThrowUnsupportedCapability() {
+        assertThatThrownBy(() -> vnPayAdapter.authorize(new AuthorizePaymentCommand("REF", 1000L, "VND", "k")))
+                .isInstanceOfSatisfying(AppException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.PROVIDER_CAPABILITY_UNSUPPORTED));
+        assertThatThrownBy(() -> vnPayAdapter.capture(new CapturePaymentCommand("REF", 1000L, "VND", "k")))
+                .isInstanceOfSatisfying(AppException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo(ErrorCode.PROVIDER_CAPABILITY_UNSUPPORTED));
     }
-    @Test void refund_settledPayment_persistsIntentBeforeOutboxWithoutProviderCall() {
-        var payment = PaymentTestFixtures.pending(BigDecimal.TEN).observe(true, "123");
-        when(buyer.buyerId()).thenReturn("admin");
-        when(store.find(PAYMENT_ID)).thenReturn(Optional.of(payment));
-        when(store.lock(PAYMENT_ID)).thenReturn(payment);
-        executeIdempotentAction();
-        var result = refunds.refund(PAYMENT_ID, "key", "requested");
-        assertThat(result.refundStatus()).isEqualTo("REQUESTED");
-        var sequence = inOrder(orders, store, outbox);
-        sequence.verify(store).find(PAYMENT_ID); sequence.verify(orders).lockForCallback(com.abug.order.domain.OrderId.of("order"));
-        sequence.verify(store).lock(PAYMENT_ID);
-        sequence.verify(store).save(argThat(p -> p.getRefundStatus() == Payment.RefundStatus.REQUESTED
-                && p.getRefundActor().equals("admin") && p.getRefundReason().equals("requested")));
-        sequence.verify(outbox).enqueue("PAYMENT_REFUND_REQUESTED", PAYMENT_ID.toString(),
-                "{\"paymentId\":\"" + PAYMENT_ID + "\"}");
-        verifyNoInteractions(gateway);
-    }
-    @Test void refund_existingIntent_doesNotEnqueueOrReplaceStableRequest() {
-        var payment = PaymentTestFixtures.pending(BigDecimal.TEN).observe(true, "123")
-                .requestRefund("stable", "admin", "original", java.time.Instant.now());
-        when(buyer.buyerId()).thenReturn("admin");
-        when(store.find(PAYMENT_ID)).thenReturn(Optional.of(payment));
-        when(store.lock(PAYMENT_ID)).thenReturn(payment);
-        executeIdempotentAction();
-        assertThat(refunds.refund(PAYMENT_ID, "new-key", "new reason").refundStatus()).isEqualTo("REQUESTED");
-        verify(store).save(payment); verifyNoInteractions(outbox, gateway);
-    }
-    @Test void refund_pendingPayment_rejectsWithoutIntentOrEvent() {
-        var payment = PaymentTestFixtures.pending(BigDecimal.TEN);
-        when(buyer.buyerId()).thenReturn("admin");
-        when(store.find(PAYMENT_ID)).thenReturn(Optional.of(payment));
-        when(store.lock(PAYMENT_ID)).thenReturn(payment);
-        executeIdempotentAction();
-        assertThatThrownBy(() -> refunds.refund(PAYMENT_ID, "key", "requested"))
-                .isInstanceOf(AppException.class).hasMessage("Only settled payments can be refunded");
-        verify(store, never()).save(any()); verifyNoInteractions(outbox, gateway);
-    }
-    @Test void ipn_invalidSignature_doesNotReadOrMutatePayments() {
-        assertThat(callbacks.ipn(new PaymentNotification(false,false,null,null,null,false,null))).isEqualTo(PaymentCallbackUseCase.NotificationResult.INVALID_SIGNATURE); verifyNoInteractions(store,orders,outbox);
-    }
-    @Test void ipn_invalidAmount_doesNotLockOrMutate() {
-        var f=new PaymentNotification(true,false,"ref",null,null,false,null);
-        when(store.byReference(TRANSACTION_REF)).thenReturn(Optional.of(PaymentTestFixtures.pending(BigDecimal.TEN)));
-        assertThat(callbacks.ipn(f)).isEqualTo(PaymentCallbackUseCase.NotificationResult.INVALID_DATA); verifyNoInteractions(orders,outbox); verify(store,never()).save(any());
-    }
-    @Test void ipn_lateSuccess_persistsBeforeEventAndLocksOrderFirst() {
-        var p=PaymentTestFixtures.pending(BigDecimal.TEN).observe(false,null);
-        var f=new PaymentNotification(true,true,"ref",BigDecimal.TEN,"VND",true,"123");
-        when(store.byReference(TRANSACTION_REF)).thenReturn(Optional.of(p)); when(store.lock(p.getId())).thenReturn(p);
-        assertThat(callbacks.ipn(f)).isEqualTo(PaymentCallbackUseCase.NotificationResult.CONFIRMED);
-        var sequence=inOrder(orders,store,outbox); sequence.verify(store).byReference(TRANSACTION_REF); sequence.verify(orders).lockForCallback(com.abug.order.domain.OrderId.of("order"));
-        sequence.verify(store).lock(PAYMENT_ID); sequence.verify(store).save(argThat(v->v.getStatus()==Payment.Status.SUCCEEDED));
-        sequence.verify(outbox).enqueue(eq("PAYMENT_SUCCEEDED"),eq(PAYMENT_ID.toString()),
-                contains("\"orderId\":\"" + com.abug.order.domain.OrderId.of("order") + "\""));
-    }
-    @Test void ipn_unknownReference_returnsNotFoundBeforeDataValidation() {
-        var notification=new PaymentNotification(true,false,"missing",null,null,false,null);
-        when(store.byReference(TransactionRef.of("missing"))).thenReturn(Optional.empty());
-        assertThat(callbacks.ipn(notification)).isEqualTo(PaymentCallbackUseCase.NotificationResult.NOT_FOUND);
-        verifyNoInteractions(orders,outbox);
-    }
-    @Test void ipn_mismatchedAmountCurrencyOrReference_doesNotMutate() {
-        var p=PaymentTestFixtures.pending(BigDecimal.TEN);
-        when(store.byReference(any(TransactionRef.class))).thenReturn(Optional.of(p));
-        for(var notification:List.of(
-                new PaymentNotification(true,true,"ref",BigDecimal.ONE,"VND",true,"123"),
-                new PaymentNotification(true,true,"ref",BigDecimal.TEN,"USD",true,"123"),
-                new PaymentNotification(true,true,"other",BigDecimal.TEN,"VND",true,"123"))) {
-            assertThat(callbacks.ipn(notification)).isEqualTo(PaymentCallbackUseCase.NotificationResult.INVALID_DATA);
+
+    private static String hmacSha512(String secret, String data) {
+        try {
+            var mac = javax.crypto.Mac.getInstance("HmacSHA512");
+            mac.init(new javax.crypto.spec.SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA512"));
+            return HexFormat.of().formatHex(mac.doFinal(data.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            throw new RuntimeException(e);
         }
-        verifyNoInteractions(orders,outbox); verify(store,never()).save(any());
-    }
-    @Test void returnView_validNotification_reportsPersistedStateWithoutSettlement() {
-        var p=PaymentTestFixtures.pending(BigDecimal.TEN);
-        var notification=new PaymentNotification(true,true,"ref",BigDecimal.TEN,"VND",true,"123");
-        when(store.byReference(TRANSACTION_REF)).thenReturn(Optional.of(p));
-        assertThat(callbacks.returnView(notification)).isEqualTo(new PaymentCallbackUseCase.ReturnView(true,"PENDING",
-                "Payment confirmation is processed through IPN, not this page"));
-        verifyNoInteractions(orders,outbox); verify(store,never()).save(any());
-    }
-    @Test void ipn_conflictingTransaction_doesNotMutate() {
-        var p=PaymentTestFixtures.pending(BigDecimal.TEN).observe(true,"123");
-        when(store.byReference(TRANSACTION_REF)).thenReturn(Optional.of(p)); when(store.lock(p.getId())).thenReturn(p);
-        assertThat(callbacks.ipn(new PaymentNotification(true,true,"ref",BigDecimal.TEN,"VND",true,"456")))
-                .isEqualTo(PaymentCallbackUseCase.NotificationResult.CONFLICTING_TRANSACTION);
-        verifyNoInteractions(outbox); verify(store,never()).save(any());
-    }
-    @Test void ipn_duplicateSuccess_doesNotEmitAgain() {
-        var p=PaymentTestFixtures.pending(BigDecimal.TEN).observe(true,"123");
-        var f=new PaymentNotification(true,true,"ref",BigDecimal.TEN,"VND",true,"123");
-        when(store.byReference(TRANSACTION_REF)).thenReturn(Optional.of(p)); when(store.lock(p.getId())).thenReturn(p);
-        assertThat(callbacks.ipn(f)).isEqualTo(PaymentCallbackUseCase.NotificationResult.ALREADY_CONFIRMED); verifyNoInteractions(outbox); verify(store,never()).save(any());
     }
 }

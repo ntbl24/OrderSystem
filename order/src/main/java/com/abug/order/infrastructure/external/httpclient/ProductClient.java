@@ -5,8 +5,8 @@ import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
-@FeignClient(name = "product-service", url = "${app.services.product.url}")
+@FeignClient(name = "inventory-service", url = "${app.services.inventory.url}")
 public interface ProductClient {
-    @PostMapping("/internal/reserve")
+    @PostMapping("/internal/settle")
     void settle(@RequestBody SettleStockRequest request);
 }

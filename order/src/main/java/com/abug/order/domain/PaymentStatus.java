@@ -2,7 +2,10 @@ package com.abug.order.domain;
 
 public enum PaymentStatus {
     UNPAID,
-    REVIEW,
+    AUTHORIZED,
+    PARTIALLY_PAID,
     PAID,
+    REVIEW,
+    PARTIALLY_REFUNDED,
     REFUNDED
 }

@@ -1,51 +1,68 @@
 package com.abug.order.infrastructure.web.dto;
 
-import java.math.BigDecimal;
-import java.time.LocalDateTime;
-import java.util.List;
-
 import com.abug.order.domain.Order;
 import com.abug.order.domain.OrderStatus;
 import com.abug.order.domain.PaymentStatus;
-import lombok.Data;
+import com.abug.order.domain.ReservationStatus;
 
-@Data
-public class OrderResponse {
-    private String userId;
-    private String id;
-    private String sellerId;
-    private java.time.Instant expiresAt;
-    private String orderNumber;
-    private List<OrderItemResponse> items;
-    private BigDecimal subtotal;
-    private BigDecimal shippingCost;
-    private BigDecimal total;
-    private String shippingAddress;
-    private String paymentMethod;
-    
-    private PaymentStatus paymentStatus;
-    private OrderStatus orderStatus;
-    private LocalDateTime orderDate;
-    private LocalDateTime estimatedDeliveryDate;
-    private String notes;
-    public static OrderResponse from(Order result) {
-        var response = new OrderResponse();
-        response.setUserId(result.getUserId().toString());
-        response.setId(result.getId().toString());
-        response.setSellerId(result.getSellerId());
-        response.setExpiresAt(result.getExpiresAt());
-        response.setOrderNumber(result.getOrderNumber().toString());
-        response.setItems(result.getItems() == null ? null : result.getItems().stream().map(OrderItemResponse::from).toList());
-        response.setSubtotal(result.getSubtotal());
-        response.setShippingCost(result.getShippingCost());
-        response.setTotal(result.getTotal());
-        response.setShippingAddress(result.getShippingAddress());
-        response.setPaymentMethod(result.getPaymentMethod());
-        response.setPaymentStatus(result.getPaymentStatus());
-        response.setOrderStatus(result.getOrderStatus());
-        response.setOrderDate(result.getOrderDate());
-        response.setEstimatedDeliveryDate(result.getEstimatedDeliveryDate());
-        response.setNotes(result.getNotes());
-        return response;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+public record OrderResponse(
+        UUID id,
+        String orderNumber,
+        UUID userId,
+        UUID cartId,
+        OrderStatus status,
+        PaymentStatus paymentStatus,
+        ReservationStatus reservationStatus,
+        String currencyCode,
+        long subtotal,
+        long discountTotal,
+        long shippingTotal,
+        long taxTotal,
+        long total,
+        long capturedAmount,
+        long refundedAmount,
+        OrderAddressResponse shippingAddress,
+        String paymentMethod,
+        String notes,
+        Instant expiresAt,
+        Instant placedAt,
+        Instant canceledAt,
+        String cancelReason,
+        Long rowVersion,
+        List<OrderItemResponse> items,
+        List<OrderTransactionResponse> transactions
+) {
+    public static OrderResponse from(Order order) {
+        return new OrderResponse(
+                order.getId().value(),
+                order.getOrderNumber().value(),
+                order.getUserId() == null ? null : order.getUserId().value(),
+                order.getCartId().value(),
+                order.getStatus(),
+                order.getPaymentStatus(),
+                order.getReservationStatus(),
+                order.getCurrencyCode(),
+                order.getSubtotal(),
+                order.getDiscountTotal(),
+                order.getShippingTotal(),
+                order.getTaxTotal(),
+                order.getTotal(),
+                order.capturedAmount(),
+                order.refundedAmount(),
+                OrderAddressResponse.from(order.getShippingAddress()),
+                order.getPaymentMethod(),
+                order.getNotes(),
+                order.getExpiresAt(),
+                order.getPlacedAt(),
+                order.getCanceledAt(),
+                order.getCancelReason(),
+                order.getRowVersion(),
+                order.getItems().stream().map(OrderItemResponse::from).toList(),
+                order.getTransactions().stream().map(OrderTransactionResponse::from).toList()
+        );
     }
 }

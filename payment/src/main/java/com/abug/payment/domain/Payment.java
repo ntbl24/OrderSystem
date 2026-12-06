@@ -1,163 +1,336 @@
 package com.abug.payment.domain;
 
-import java.math.BigDecimal;
-import java.time.Instant;
-import java.util.Objects;
+import com.abug.payment.common.exception.AppException;
+import com.abug.payment.common.exception.ErrorCode;
 
-import com.abug.common.exception.AppException;
-import com.abug.common.exception.ErrorCode;
-import com.abug.order.domain.OrderId;
-import com.abug.user.domain.UserId;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 
 public final class Payment {
     private final PaymentId id;
     private final OrderId orderId;
-    private final UserId buyerId;
-    private final BigDecimal amount;
-    private final String currency;
-    private final TransactionRef transactionRef;
+    private final UserId userId;
+    private final long amount;
+    private final String currencyCode;
+    private PaymentStatus status;
+    private long capturedAmount;
+    private long refundedAmount;
+    private final Long rowVersion;
     private final Instant createdAt;
-    private final Instant expiresAt;
-    private Status status;
-    private String providerTransactionNo;
-    private RefundStatus refundStatus;
-    private String refundRequestId;
-    private String refundActor;
-    private String refundReason;
-    private Instant refundCreatedAt;
-    public enum Status {
-        PENDING, FAILED, SUCCEEDED
-    }
+    private Instant updatedAt;
+    private final List<PaymentAttempt> attempts;
+    private final List<PaymentTransaction> transactions;
+    private final List<Refund> refunds;
 
-    public enum RefundStatus {
-        NONE, REQUESTED, DISPATCHING, UNCERTAIN, ACCEPTED, REFUNDED, REJECTED, MANUAL_REVIEW
-    }
-
-    private Payment(PaymentId id, OrderId orderId, UserId buyerId, BigDecimal amount, String currency, TransactionRef transactionRef, Instant createdAt, Instant expiresAt, Status status, String providerTransactionNo, RefundStatus refundStatus, String refundRequestId, String refundActor, String refundReason, Instant refundCreatedAt) {
-        Objects.requireNonNull(id);
-        Objects.requireNonNull(orderId);
-        Objects.requireNonNull(buyerId);
-        if (!"VND".equals(currency) || amount == null || amount.signum() <= 0)
-            throw new AppException(ErrorCode.INVALID_INPUT, "Positive VND amount required");
-        amount = amount.setScale(0, java.math.RoundingMode.UNNECESSARY);
-        Math.multiplyExact(amount.longValueExact(), 100L);
-        this.id = id;
-        this.orderId = orderId;
-        this.buyerId = buyerId;
-        this.amount = amount;
-        this.currency = currency;
-        this.transactionRef = Objects.requireNonNull(transactionRef, "Provider reference is required");
-        this.createdAt = createdAt;
-        this.expiresAt = expiresAt;
-        this.status = status;
-        this.providerTransactionNo = providerTransactionNo;
-        this.refundStatus = refundStatus;
-        this.refundRequestId = refundRequestId;
-        this.refundActor = refundActor;
-        this.refundReason = refundReason;
-        this.refundCreatedAt = refundCreatedAt;
-        Objects.requireNonNull(status, "Payment status is required");
-        Objects.requireNonNull(refundStatus, "Refund status is required");
-        Objects.requireNonNull(createdAt, "Creation time is required");
-        Objects.requireNonNull(expiresAt, "Expiry is required");
-    }
-
-    public static Payment reconstitute(PaymentId id, OrderId orderId, UserId buyerId, BigDecimal amount, String currency, TransactionRef transactionRef, Instant createdAt, Instant expiresAt, Status status, String providerTransactionNo, RefundStatus refundStatus, String refundRequestId, String refundActor, String refundReason, Instant refundCreatedAt) {
-        return new Payment(id, orderId, buyerId, amount, currency, transactionRef, createdAt, expiresAt, status, providerTransactionNo, refundStatus, refundRequestId, refundActor, refundReason, refundCreatedAt);
-    }
-
-    public static Payment create(OrderId orderId, UserId buyerId, BigDecimal amount, String currency,
-            Instant now, Instant orderExpiresAt) {
-        Objects.requireNonNull(now, "Creation time is required");
-        Objects.requireNonNull(orderExpiresAt, "Order expiry is required");
-        Instant expires = orderExpiresAt.isBefore(now.plusSeconds(900)) ? orderExpiresAt : now.plusSeconds(900);
-        if (!expires.isAfter(now))
-            throw new AppException(ErrorCode.BAD_REQUEST, "Order expired");
-        return new Payment(PaymentId.generate(), orderId, buyerId, amount, currency,
-                TransactionRef.generate(), now, expires, Status.PENDING, null,
-                RefundStatus.NONE, null, null, null, null);
-    }
-
-    public boolean requiresReconciliation() {
-        return status == Status.PENDING || switch (refundStatus) {
-            case REQUESTED, DISPATCHING, ACCEPTED, UNCERTAIN -> true;
-            default -> false;
-        };
-    }
-
-    public Payment exhaustReconciliation() {
-        if (refundStatus == RefundStatus.DISPATCHING)
-            refundState(RefundStatus.UNCERTAIN);
-        if (refundStatus == RefundStatus.ACCEPTED || refundStatus == RefundStatus.UNCERTAIN)
-            refundState(RefundStatus.MANUAL_REVIEW);
-        return this;
-    }
-
-    public long providerAmount() {
-        return Math.multiplyExact(amount.longValueExact(), 100L);
-    }
-
-    public Payment observe(boolean success, String providerNo) {
-        if (status == Status.SUCCEEDED) {
-            if (success && !Objects.equals(providerTransactionNo, providerNo))
-                throw new AppException(ErrorCode.CONFLICT, "Conflicting provider transaction");
-            return this;
+    private Payment(
+            PaymentId id,
+            OrderId orderId,
+            UserId userId,
+            long amount,
+            String currencyCode,
+            PaymentStatus status,
+            long capturedAmount,
+            long refundedAmount,
+            Long rowVersion,
+            Instant createdAt,
+            Instant updatedAt,
+            List<PaymentAttempt> attempts,
+            List<PaymentTransaction> transactions,
+            List<Refund> refunds
+    ) {
+        this.id = Objects.requireNonNull(id, "PaymentId cannot be null");
+        this.orderId = Objects.requireNonNull(orderId, "OrderId cannot be null");
+        this.userId = userId;
+        if (amount <= 0) {
+            throw new AppException(ErrorCode.INVALID_INPUT, "Payment amount must be positive");
         }
-        if (success && (providerNo == null || !providerNo.matches("[0-9]{1,32}") || "0".equals(providerNo)))
-            throw new AppException(ErrorCode.INVALID_INPUT, "Invalid provider transaction");
-        status = success ? Status.SUCCEEDED : Status.FAILED;
-        if (success) providerTransactionNo = providerNo;
-        return this;
+        this.amount = amount;
+        if (currencyCode == null || currencyCode.trim().length() != 3) {
+            throw new AppException(ErrorCode.INVALID_INPUT, "Currency code must be 3-letter ISO code");
+        }
+        this.currencyCode = currencyCode.trim().toUpperCase(Locale.ROOT);
+        this.status = Objects.requireNonNull(status, "PaymentStatus cannot be null");
+        this.capturedAmount = capturedAmount;
+        this.refundedAmount = refundedAmount;
+        this.rowVersion = rowVersion;
+        this.createdAt = createdAt == null ? Instant.now() : createdAt;
+        this.updatedAt = updatedAt == null ? this.createdAt : updatedAt;
+        this.attempts = new ArrayList<>(attempts == null ? List.of() : attempts);
+        this.transactions = new ArrayList<>(transactions == null ? List.of() : transactions);
+        this.refunds = new ArrayList<>(refunds == null ? List.of() : refunds);
     }
 
-    public Payment requestRefund(String requestId, String actor, String reason, Instant now) {
-        if (status != Status.SUCCEEDED)
-            throw new AppException(ErrorCode.INVALID_INPUT, "Only settled payments can be refunded");
-        if (refundStatus != RefundStatus.NONE)
-            return this;
-        if (requestId == null || requestId.isBlank() || requestId.length() > 32)
-            throw new AppException(ErrorCode.INVALID_INPUT, "Invalid refund request ID");
-        if (actor == null || actor.isBlank())
-            throw new AppException(ErrorCode.INVALID_INPUT, "Invalid refund actor");
-        if (reason == null || reason.isBlank() || reason.length() > 255 || reason.contains("|")
-                || reason.contains("\n") || reason.contains("\r"))
-            throw new AppException(ErrorCode.INVALID_INPUT, "Invalid refund reason");
-        Objects.requireNonNull(now, "Refund creation time is required");
-        refundStatus = RefundStatus.REQUESTED;
-        refundRequestId = requestId;
-        refundActor = actor;
-        refundReason = reason;
-        refundCreatedAt = now;
-        return this;
+    public static Payment create(OrderId orderId, UserId userId, long amount, String currencyCode, Instant now) {
+        return new Payment(
+                PaymentId.generate(),
+                orderId,
+                userId,
+                amount,
+                currencyCode,
+                PaymentStatus.PENDING,
+                0L,
+                0L,
+                null,
+                now,
+                now,
+                List.of(),
+                List.of(),
+                List.of()
+        );
     }
 
-    public Payment refundState(RefundStatus next) {
-        boolean allowed = switch (refundStatus) {
-            case REQUESTED -> next == RefundStatus.DISPATCHING;
-            case DISPATCHING ->
-                next == RefundStatus.ACCEPTED || next == RefundStatus.UNCERTAIN || next == RefundStatus.REJECTED;
-            case ACCEPTED, UNCERTAIN -> next == RefundStatus.REFUNDED || next == RefundStatus.MANUAL_REVIEW;
-            default -> false;
-        };
-        if (!allowed)
-            throw new AppException(ErrorCode.INVALID_INPUT, "Invalid refund transition");
-        refundStatus = next;
-        return this;
+    public static Payment reconstitute(
+            PaymentId id,
+            OrderId orderId,
+            UserId userId,
+            long amount,
+            String currencyCode,
+            PaymentStatus status,
+            long capturedAmount,
+            long refundedAmount,
+            Long rowVersion,
+            Instant createdAt,
+            Instant updatedAt,
+            List<PaymentAttempt> attempts,
+            List<PaymentTransaction> transactions,
+            List<Refund> refunds
+    ) {
+        return new Payment(
+                id,
+                orderId,
+                userId,
+                amount,
+                currencyCode,
+                status,
+                capturedAmount,
+                refundedAmount,
+                rowVersion,
+                createdAt,
+                updatedAt,
+                attempts,
+                transactions,
+                refunds
+        );
+    }
+
+    public PaymentAttempt addAttempt(
+            String provider,
+            String providerReference,
+            AttemptStatus status,
+            String idempotencyKey,
+            String checkoutUrl,
+            Instant expiresAt,
+            Instant now
+    ) {
+        Optional<PaymentAttempt> existing = findAttemptByIdempotencyKey(idempotencyKey);
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+        if (this.status == PaymentStatus.PAID || this.status == PaymentStatus.REFUNDED || this.status == PaymentStatus.CANCELED) {
+            throw new AppException(ErrorCode.CONFLICT, "Cannot create attempt for payment in status " + this.status);
+        }
+        PaymentAttempt attempt = PaymentAttempt.create(provider, providerReference, status, idempotencyKey, checkoutUrl, expiresAt, now);
+        this.attempts.add(attempt);
+        this.updatedAt = now;
+        return attempt;
+    }
+
+    public boolean recordAuthorized(
+            UUID attemptId,
+            long authorizedAmount,
+            String providerTransactionId,
+            String idempotencyKey,
+            Instant now
+    ) {
+        if (hasTransactionKey(idempotencyKey)) {
+            return false;
+        }
+        if (this.status == PaymentStatus.CANCELED || this.status == PaymentStatus.REFUNDED) {
+            throw new AppException(ErrorCode.CONFLICT, "Cannot authorize payment in status " + this.status);
+        }
+        this.transactions.add(PaymentTransaction.create(
+                attemptId, TransactionType.AUTHORIZATION, authorizedAmount, providerTransactionId,
+                TransactionStatus.SUCCEEDED, idempotencyKey, now));
+        findAttempt(attemptId).ifPresent(a -> a.transitionTo(AttemptStatus.AUTHORIZED, now));
+        if (this.status == PaymentStatus.PENDING || this.status == PaymentStatus.FAILED) {
+            this.status = PaymentStatus.AUTHORIZED;
+        }
+        this.updatedAt = now;
+        return true;
+    }
+
+    public boolean recordCaptured(
+            UUID attemptId,
+            long captureAmount,
+            String providerTransactionId,
+            String idempotencyKey,
+            Instant now
+    ) {
+        if (hasTransactionKey(idempotencyKey)) {
+            return false;
+        }
+        if (providerTransactionId != null && !providerTransactionId.isBlank()) {
+            Optional<PaymentTransaction> duplicateProviderTx = this.transactions.stream()
+                    .filter(t -> t.transactionType() == TransactionType.CAPTURE
+                            && t.status() == TransactionStatus.SUCCEEDED
+                            && providerTransactionId.equals(t.providerTransactionId()))
+                    .findFirst();
+            if (duplicateProviderTx.isPresent()) {
+                return false;
+            }
+        }
+        if (this.status == PaymentStatus.PAID && providerTransactionId != null) {
+            throw new AppException(ErrorCode.CONFLICT, "Payment already PAID with a different transaction");
+        }
+        if (this.status == PaymentStatus.CANCELED || this.status == PaymentStatus.REFUNDED) {
+            throw new AppException(ErrorCode.CONFLICT, "Cannot capture payment in status " + this.status);
+        }
+        long newCaptured = Math.addExact(this.capturedAmount, captureAmount);
+        if (newCaptured > this.amount) {
+            throw new AppException(ErrorCode.INVALID_INPUT, "Capture amount exceeds payment amount");
+        }
+
+        this.transactions.add(PaymentTransaction.create(
+                attemptId, TransactionType.CAPTURE, captureAmount, providerTransactionId,
+                TransactionStatus.SUCCEEDED, idempotencyKey, now));
+        findAttempt(attemptId).ifPresent(a -> a.transitionTo(AttemptStatus.CAPTURED, now));
+        recomputeTotalsAndStatus(now);
+        return true;
+    }
+
+    public void recordFailed(UUID attemptId, Instant now) {
+        findAttempt(attemptId).ifPresent(a -> {
+            if (a.getStatus() != AttemptStatus.CAPTURED) {
+                a.transitionTo(AttemptStatus.FAILED, now);
+            }
+        });
+        // Never downgrade a confirmed payment.
+        if (this.status == PaymentStatus.PENDING) {
+            this.status = PaymentStatus.FAILED;
+        }
+        this.updatedAt = now;
+    }
+
+    public void cancel(String idempotencyKey, Instant now) {
+        if (this.status == PaymentStatus.CANCELED) {
+            return;
+        }
+        if (this.status != PaymentStatus.PENDING && this.status != PaymentStatus.AUTHORIZED && this.status != PaymentStatus.FAILED) {
+            throw new AppException(ErrorCode.CONFLICT, "Cannot cancel payment in status " + this.status);
+        }
+        if (this.status == PaymentStatus.AUTHORIZED && !hasTransactionKey(idempotencyKey)) {
+            this.transactions.add(PaymentTransaction.create(
+                    null, TransactionType.VOID, this.amount, null,
+                    TransactionStatus.SUCCEEDED, idempotencyKey, now));
+        }
+        this.attempts.stream()
+                .filter(a -> a.getStatus() == AttemptStatus.CREATED || a.getStatus() == AttemptStatus.REQUIRES_ACTION
+                        || a.getStatus() == AttemptStatus.PENDING || a.getStatus() == AttemptStatus.AUTHORIZED)
+                .forEach(a -> a.transitionTo(AttemptStatus.CANCELED, now));
+        this.status = PaymentStatus.CANCELED;
+        this.updatedAt = now;
+    }
+
+    public Refund requestRefund(UUID captureTxId, long refundAmount, String reason, String idempotencyKey, Instant now) {
+        Optional<Refund> existing = findRefundByIdempotencyKey(idempotencyKey);
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+        if (this.capturedAmount <= 0) {
+            throw new AppException(ErrorCode.CONFLICT, "Only captured payments can be refunded");
+        }
+        long committedOrPending = this.refunds.stream()
+                .filter(r -> r.getStatus() == RefundStatus.SUCCEEDED || r.getStatus() == RefundStatus.PENDING)
+                .mapToLong(Refund::getAmount)
+                .reduce(0L, Math::addExact);
+        if (Math.addExact(committedOrPending, refundAmount) > this.capturedAmount) {
+            throw new AppException(ErrorCode.REFUND_EXCEEDS_CAPTURED);
+        }
+        Refund refund = Refund.create(captureTxId, refundAmount, reason, idempotencyKey, now);
+        this.refunds.add(refund);
+        this.updatedAt = now;
+        return refund;
+    }
+
+    public void confirmRefund(UUID refundId, String providerRefundId, Instant now) {
+        Refund refund = this.refunds.stream()
+                .filter(r -> r.getId().equals(refundId))
+                .findFirst()
+                .orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND, "Refund not found"));
+        refund.markSucceeded(providerRefundId, now);
+        recomputeTotalsAndStatus(now);
+    }
+
+    public void failRefund(UUID refundId, Instant now) {
+        this.refunds.stream()
+                .filter(r -> r.getId().equals(refundId))
+                .findFirst()
+                .ifPresent(r -> r.markFailed(now));
+        this.updatedAt = now;
+    }
+
+    private void recomputeTotalsAndStatus(Instant now) {
+        this.capturedAmount = this.transactions.stream()
+                .filter(t -> t.transactionType() == TransactionType.CAPTURE && t.status() == TransactionStatus.SUCCEEDED)
+                .mapToLong(PaymentTransaction::amount)
+                .reduce(0L, Math::addExact);
+        this.refundedAmount = this.refunds.stream()
+                .filter(r -> r.getStatus() == RefundStatus.SUCCEEDED)
+                .mapToLong(Refund::getAmount)
+                .reduce(0L, Math::addExact);
+
+        if (this.refundedAmount > 0) {
+            this.status = this.refundedAmount >= this.capturedAmount
+                    ? PaymentStatus.REFUNDED
+                    : PaymentStatus.PARTIALLY_REFUNDED;
+        } else if (this.capturedAmount >= this.amount) {
+            this.status = PaymentStatus.PAID;
+        } else if (this.capturedAmount > 0) {
+            this.status = PaymentStatus.PARTIALLY_PAID;
+        }
+        this.updatedAt = now;
+    }
+
+    public Optional<PaymentAttempt> findAttemptByIdempotencyKey(String key) {
+        return attempts.stream().filter(a -> a.getIdempotencyKey().equals(key)).findFirst();
+    }
+
+    public Optional<PaymentAttempt> findAttemptByProviderReference(String providerRef) {
+        return attempts.stream().filter(a -> providerRef.equals(a.getProviderReference())).findFirst();
+    }
+
+    public Optional<Refund> findRefundByIdempotencyKey(String key) {
+        return refunds.stream().filter(r -> r.getIdempotencyKey().equals(key)).findFirst();
+    }
+
+    private Optional<PaymentAttempt> findAttempt(UUID attemptId) {
+        if (attemptId == null) {
+            return Optional.empty();
+        }
+        return attempts.stream().filter(a -> a.getId().equals(attemptId)).findFirst();
+    }
+
+    private boolean hasTransactionKey(String idempotencyKey) {
+        return transactions.stream().anyMatch(t -> t.idempotencyKey().equals(idempotencyKey));
     }
 
     public PaymentId getId() { return id; }
     public OrderId getOrderId() { return orderId; }
-    public UserId getBuyerId() { return buyerId; }
-    public BigDecimal getAmount() { return amount; }
-    public String getCurrency() { return currency; }
-    public TransactionRef getTransactionRef() { return transactionRef; }
+    public UserId getUserId() { return userId; }
+    public long getAmount() { return amount; }
+    public String getCurrencyCode() { return currencyCode; }
+    public PaymentStatus getStatus() { return status; }
+    public long getCapturedAmount() { return capturedAmount; }
+    public long getRefundedAmount() { return refundedAmount; }
+    public Long getRowVersion() { return rowVersion; }
     public Instant getCreatedAt() { return createdAt; }
-    public Instant getExpiresAt() { return expiresAt; }
-    public Status getStatus() { return status; }
-    public String getProviderTransactionNo() { return providerTransactionNo; }
-    public RefundStatus getRefundStatus() { return refundStatus; }
-    public String getRefundRequestId() { return refundRequestId; }
-    public String getRefundActor() { return refundActor; }
-    public String getRefundReason() { return refundReason; }
-    public Instant getRefundCreatedAt() { return refundCreatedAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
+    public List<PaymentAttempt> getAttempts() { return List.copyOf(attempts); }
+    public List<PaymentTransaction> getTransactions() { return List.copyOf(transactions); }
+    public List<Refund> getRefunds() { return List.copyOf(refunds); }
 }
