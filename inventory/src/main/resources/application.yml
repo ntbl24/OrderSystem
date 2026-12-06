@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: inventory-service
+  datasource:
+    url: "${INVENTORY_DB_URL:jdbc:postgresql://localhost:5432/inventory}"
+    username: "${DB_USERNAME:root}"
+    password: "${DB_PASSWORD:root}"
+  jpa:
+    hibernate:
+      ddl-auto: update
+server:
+  port: 8091
+  servlet:
+    context-path: /inventory
+
+inventory:
+  scheduling:
+    enabled: "${INVENTORY_SCHEDULING_ENABLED:true}"
+  expiry:
+    poll-interval: "${INVENTORY_EXPIRY_POLL_INTERVAL:60000}"
+  reconciliation:
+    poll-interval: "${INVENTORY_RECONCILIATION_POLL_INTERVAL:300000}"
+
+jwt:
+  issuer: ${JWT_ISSUER:abug.com}
+  audience: ${JWT_AUDIENCE:order-system}
+  jwks-uri: ${JWT_JWKS_URI:http://localhost:8080/identity/oauth2/jwks}
