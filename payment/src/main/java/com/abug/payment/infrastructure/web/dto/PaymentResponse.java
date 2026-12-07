@@ -1,6 +1,6 @@
 package com.abug.payment.infrastructure.web.dto;
 
-import com.abug.payment.domain.Payment;
+import com.abug.payment.domain.model.Payment;
 import com.abug.payment.domain.PaymentStatus;
 
 import java.time.Instant;

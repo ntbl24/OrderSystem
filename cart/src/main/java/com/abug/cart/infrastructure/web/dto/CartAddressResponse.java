@@ -1,7 +1,7 @@
 package com.abug.cart.infrastructure.web.dto;
 
 import com.abug.cart.domain.AddressType;
-import com.abug.cart.domain.CartAddress;
+import com.abug.cart.domain.model.CartAddress;
 
 import java.util.UUID;
 

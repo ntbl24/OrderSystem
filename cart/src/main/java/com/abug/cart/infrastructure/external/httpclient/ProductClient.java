@@ -1,7 +1,7 @@
 package com.abug.cart.infrastructure.external.httpclient;
 
-import com.abug.cart.common.configuration.AuthenticationRequestInterceptor;
 import com.abug.cart.common.response.ApiResponse;
+import com.abug.cart.infrastructure.configuration.AuthenticationRequestInterceptor;
 import com.abug.cart.infrastructure.external.httpclient.dto.CatalogVariantResponse;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;

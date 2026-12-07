@@ -1,6 +1,6 @@
 package com.abug.cart.infrastructure.web.dto;
 
-import com.abug.cart.domain.Cart;
+import com.abug.cart.domain.model.Cart;
 import com.abug.cart.domain.CartStatus;
 
 import java.time.Instant;

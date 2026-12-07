@@ -1,7 +1,11 @@
-package com.abug.payment.domain;
+package com.abug.payment.domain.model;
 
 import com.abug.payment.common.exception.AppException;
 import com.abug.payment.common.exception.ErrorCode;
+import com.abug.payment.domain.*;
+import com.abug.payment.domain.valueobject.OrderId;
+import com.abug.payment.domain.valueobject.PaymentId;
+import com.abug.payment.domain.valueobject.UserId;
 
 import java.time.Instant;
 import java.util.ArrayList;

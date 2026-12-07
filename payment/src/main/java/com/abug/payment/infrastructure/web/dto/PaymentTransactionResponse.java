@@ -1,6 +1,6 @@
 package com.abug.payment.infrastructure.web.dto;
 
-import com.abug.payment.domain.PaymentTransaction;
+import com.abug.payment.domain.model.PaymentTransaction;
 import com.abug.payment.domain.TransactionStatus;
 import com.abug.payment.domain.TransactionType;
 

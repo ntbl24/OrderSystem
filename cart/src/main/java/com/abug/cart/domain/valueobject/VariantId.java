@@ -1,4 +1,4 @@
-package com.abug.cart.domain;
+package com.abug.cart.domain.valueobject;
 
 import java.util.Objects;
 import java.util.UUID;

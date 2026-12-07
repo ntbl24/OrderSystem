@@ -1,8 +1,8 @@
 package com.abug.payment.application.port.out;
 
-import com.abug.payment.domain.OrderId;
-import com.abug.payment.domain.Payment;
-import com.abug.payment.domain.PaymentId;
+import com.abug.payment.domain.valueobject.OrderId;
+import com.abug.payment.domain.model.Payment;
+import com.abug.payment.domain.valueobject.PaymentId;
 
 import java.util.Optional;
 

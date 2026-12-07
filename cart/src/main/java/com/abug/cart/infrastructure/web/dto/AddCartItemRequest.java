@@ -1,7 +1,7 @@
 package com.abug.cart.infrastructure.web.dto;
 
 import com.abug.cart.application.port.in.CartUseCase.AddCartItemCommand;
-import com.abug.cart.domain.VariantId;
+import com.abug.cart.domain.valueobject.VariantId;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;

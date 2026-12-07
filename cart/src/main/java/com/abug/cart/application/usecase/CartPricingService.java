@@ -3,9 +3,9 @@ package com.abug.cart.application.usecase;
 import com.abug.cart.application.port.out.ProductCatalogPort;
 import com.abug.cart.common.exception.AppException;
 import com.abug.cart.common.exception.ErrorCode;
-import com.abug.cart.domain.Cart;
-import com.abug.cart.domain.CartItem;
-import com.abug.cart.domain.VariantId;
+import com.abug.cart.domain.model.Cart;
+import com.abug.cart.domain.model.CartItem;
+import com.abug.cart.domain.valueobject.VariantId;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 

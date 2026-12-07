@@ -1,7 +1,10 @@
-package com.abug.cart.domain;
+package com.abug.cart.domain.model;
 
 import com.abug.cart.common.exception.AppException;
 import com.abug.cart.common.exception.ErrorCode;
+import com.abug.cart.domain.valueobject.CartItemId;
+import com.abug.cart.domain.valueobject.ProductId;
+import com.abug.cart.domain.valueobject.VariantId;
 
 import java.util.Map;
 import java.util.Objects;

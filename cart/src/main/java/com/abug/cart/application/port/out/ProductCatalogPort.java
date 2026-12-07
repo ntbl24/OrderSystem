@@ -1,7 +1,7 @@
 package com.abug.cart.application.port.out;
 
-import com.abug.cart.domain.ProductId;
-import com.abug.cart.domain.VariantId;
+import com.abug.cart.domain.valueobject.ProductId;
+import com.abug.cart.domain.valueobject.VariantId;
 
 import java.util.Collection;
 import java.util.Map;

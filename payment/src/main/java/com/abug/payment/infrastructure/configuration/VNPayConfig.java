@@ -1,4 +1,4 @@
-package com.abug.payment.infrastructure.config;
+package com.abug.payment.infrastructure.configuration;
 
 import jakarta.validation.constraints.*;
 import org.springframework.boot.context.properties.ConfigurationProperties;

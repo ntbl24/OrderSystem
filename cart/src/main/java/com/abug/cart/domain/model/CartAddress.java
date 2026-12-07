@@ -1,7 +1,8 @@
-package com.abug.cart.domain;
+package com.abug.cart.domain.model;
 
 import com.abug.cart.common.exception.AppException;
 import com.abug.cart.common.exception.ErrorCode;
+import com.abug.cart.domain.AddressType;
 
 import java.util.Locale;
 import java.util.Objects;

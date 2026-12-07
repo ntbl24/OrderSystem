@@ -1,6 +1,6 @@
 package com.abug.cart.infrastructure.web.dto;
 
-import com.abug.cart.domain.CartItem;
+import com.abug.cart.domain.model.CartItem;
 
 import java.util.Map;
 import java.util.UUID;

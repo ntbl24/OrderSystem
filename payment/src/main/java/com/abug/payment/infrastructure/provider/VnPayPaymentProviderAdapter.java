@@ -4,7 +4,7 @@ import com.abug.payment.application.port.out.PaymentProvider;
 import com.abug.payment.common.exception.AppException;
 import com.abug.payment.common.exception.ErrorCode;
 import com.abug.payment.domain.AttemptStatus;
-import com.abug.payment.infrastructure.config.VNPayConfig;
+import com.abug.payment.infrastructure.configuration.VNPayConfig;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;

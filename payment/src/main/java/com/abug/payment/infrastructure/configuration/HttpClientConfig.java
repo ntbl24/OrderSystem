@@ -1,4 +1,4 @@
-package com.abug.payment.common.configuration;
+package com.abug.payment.infrastructure.configuration;
 
 import okhttp3.OkHttpClient;
 import org.springframework.context.annotation.Bean;

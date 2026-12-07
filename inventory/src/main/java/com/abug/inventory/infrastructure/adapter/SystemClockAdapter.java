@@ -1,4 +1,4 @@
-package com.abug.inventory.infrastructure.configuration;
+package com.abug.inventory.infrastructure.adapter;
 
 import com.abug.inventory.application.port.out.ClockPort;
 import java.time.Instant;

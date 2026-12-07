@@ -2,8 +2,8 @@ package com.abug.cart.infrastructure.web.controller;
 
 import com.abug.cart.application.port.in.CartUseCase;
 import com.abug.cart.common.response.ApiResponse;
-import com.abug.cart.domain.CartId;
-import com.abug.cart.domain.CartItemId;
+import com.abug.cart.domain.valueobject.CartId;
+import com.abug.cart.domain.valueobject.CartItemId;
 import com.abug.cart.infrastructure.web.dto.*;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;

@@ -1,4 +1,4 @@
-package com.abug.cart.common.configuration;
+package com.abug.cart.infrastructure.configuration;
 
 import com.abug.cart.common.exception.ErrorCode;
 import com.abug.cart.common.response.ApiResponse;

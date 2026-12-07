@@ -1,7 +1,7 @@
 package com.abug.payment.infrastructure.web.dto;
 
 import com.abug.payment.domain.AttemptStatus;
-import com.abug.payment.domain.PaymentAttempt;
+import com.abug.payment.domain.model.PaymentAttempt;
 
 import java.time.Instant;
 import java.util.UUID;

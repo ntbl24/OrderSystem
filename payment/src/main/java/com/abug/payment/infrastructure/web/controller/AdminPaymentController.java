@@ -4,7 +4,7 @@ import com.abug.payment.application.port.in.PaymentUseCase;
 import com.abug.payment.common.exception.AppException;
 import com.abug.payment.common.exception.ErrorCode;
 import com.abug.payment.common.response.ApiResponse;
-import com.abug.payment.domain.PaymentId;
+import com.abug.payment.domain.valueobject.PaymentId;
 import com.abug.payment.infrastructure.web.dto.PaymentResponse;
 import com.abug.payment.infrastructure.web.dto.RefundPaymentRequest;
 import jakarta.validation.Valid;

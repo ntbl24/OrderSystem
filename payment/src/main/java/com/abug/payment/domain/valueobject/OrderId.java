@@ -1,4 +1,4 @@
-package com.abug.payment.domain;
+package com.abug.payment.domain.valueobject;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;

@@ -1,6 +1,12 @@
 package com.abug.payment.infrastructure.persistence;
 
-import com.abug.payment.domain.*;
+import com.abug.payment.domain.model.Payment;
+import com.abug.payment.domain.model.PaymentAttempt;
+import com.abug.payment.domain.model.PaymentTransaction;
+import com.abug.payment.domain.model.Refund;
+import com.abug.payment.domain.valueobject.OrderId;
+import com.abug.payment.domain.valueobject.PaymentId;
+import com.abug.payment.domain.valueobject.UserId;
 
 public final class PaymentPersistenceMapper {
     private PaymentPersistenceMapper() {}

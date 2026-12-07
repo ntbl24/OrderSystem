@@ -1,10 +1,10 @@
 package com.abug.cart.application.port.in;
 
 import com.abug.cart.domain.AddressType;
-import com.abug.cart.domain.Cart;
-import com.abug.cart.domain.CartId;
-import com.abug.cart.domain.CartItemId;
-import com.abug.cart.domain.VariantId;
+import com.abug.cart.domain.model.Cart;
+import com.abug.cart.domain.valueobject.CartId;
+import com.abug.cart.domain.valueobject.CartItemId;
+import com.abug.cart.domain.valueobject.VariantId;
 
 import java.util.List;
 

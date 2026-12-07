@@ -1,4 +1,4 @@
-package com.abug.cart.domain;
+package com.abug.cart.domain.valueobject;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;

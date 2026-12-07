@@ -1,4 +1,4 @@
-package com.abug.inventory.common.configuration;
+package com.abug.inventory.infrastructure.configuration;
 
 import com.abug.inventory.common.exception.ErrorCode;
 import com.abug.inventory.common.response.ApiResponse;

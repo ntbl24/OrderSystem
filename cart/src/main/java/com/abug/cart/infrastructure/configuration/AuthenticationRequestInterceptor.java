@@ -1,4 +1,4 @@
-package com.abug.cart.common.configuration;
+package com.abug.cart.infrastructure.configuration;
 
 import feign.RequestInterceptor;
 import feign.RequestTemplate;

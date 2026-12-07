@@ -1,4 +1,4 @@
-package com.abug.inventory.common.configuration;
+package com.abug.inventory.infrastructure.configuration;
 
 import java.time.Duration;
 import java.time.Instant;

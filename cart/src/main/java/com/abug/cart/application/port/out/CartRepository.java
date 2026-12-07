@@ -1,8 +1,8 @@
 package com.abug.cart.application.port.out;
 
-import com.abug.cart.domain.Cart;
-import com.abug.cart.domain.CartId;
-import com.abug.cart.domain.UserId;
+import com.abug.cart.domain.model.Cart;
+import com.abug.cart.domain.valueobject.CartId;
+import com.abug.cart.domain.valueobject.UserId;
 
 import java.util.Optional;
 

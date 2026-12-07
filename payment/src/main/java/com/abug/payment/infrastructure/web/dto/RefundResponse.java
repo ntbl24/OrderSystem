@@ -1,6 +1,6 @@
 package com.abug.payment.infrastructure.web.dto;
 
-import com.abug.payment.domain.Refund;
+import com.abug.payment.domain.model.Refund;
 import com.abug.payment.domain.RefundStatus;
 
 import java.time.Instant;

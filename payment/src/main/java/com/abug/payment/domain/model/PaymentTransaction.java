@@ -1,7 +1,9 @@
-package com.abug.payment.domain;
+package com.abug.payment.domain.model;
 
 import com.abug.payment.common.exception.AppException;
 import com.abug.payment.common.exception.ErrorCode;
+import com.abug.payment.domain.TransactionStatus;
+import com.abug.payment.domain.TransactionType;
 
 import java.time.Instant;
 import java.util.Objects;

@@ -4,9 +4,9 @@ import com.abug.cart.application.port.out.CartRepository;
 import com.abug.cart.application.port.out.CurrentUserPort;
 import com.abug.cart.common.exception.AppException;
 import com.abug.cart.common.exception.ErrorCode;
-import com.abug.cart.domain.Cart;
-import com.abug.cart.domain.CartId;
-import com.abug.cart.domain.UserId;
+import com.abug.cart.domain.model.Cart;
+import com.abug.cart.domain.valueobject.CartId;
+import com.abug.cart.domain.valueobject.UserId;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 

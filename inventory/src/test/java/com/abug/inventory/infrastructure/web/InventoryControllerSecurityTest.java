@@ -8,7 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.abug.inventory.application.port.in.AvailabilityQueryUseCase;
 import com.abug.inventory.application.port.in.ReservationUseCase;
 import com.abug.inventory.application.port.in.StockLocationUseCase;
-import com.abug.inventory.common.configuration.SecurityConfig;
+import com.abug.inventory.infrastructure.configuration.SecurityConfig;
 import com.abug.inventory.domain.model.StockLocation;
 import com.abug.inventory.domain.valueobject.Address;
 import com.abug.inventory.domain.valueobject.VariantId;

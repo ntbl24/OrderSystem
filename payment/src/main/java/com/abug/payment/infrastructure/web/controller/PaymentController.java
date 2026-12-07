@@ -2,7 +2,7 @@ package com.abug.payment.infrastructure.web.controller;
 
 import com.abug.payment.application.port.in.PaymentUseCase;
 import com.abug.payment.common.response.ApiResponse;
-import com.abug.payment.domain.PaymentId;
+import com.abug.payment.domain.valueobject.PaymentId;
 import com.abug.payment.infrastructure.web.dto.PaymentResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;

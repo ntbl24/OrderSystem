@@ -17,7 +17,7 @@ public class PaymentProviderRegistry {
 
     public PaymentProviderRegistry(List<PaymentProvider> providerList) {
         this.providers = providerList.stream()
-                .collect(Collectors.toMap(
+                .collect(Collectors.toUnmodifiableMap(
                         p -> p.providerCode().trim().toLowerCase(Locale.ROOT),
                         Function.identity()
                 ));

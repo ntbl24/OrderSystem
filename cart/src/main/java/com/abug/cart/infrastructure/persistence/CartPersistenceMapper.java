@@ -1,9 +1,9 @@
 package com.abug.cart.infrastructure.persistence;
 
-import com.abug.cart.domain.Cart;
-import com.abug.cart.domain.CartId;
-import com.abug.cart.domain.OrderId;
-import com.abug.cart.domain.UserId;
+import com.abug.cart.domain.model.Cart;
+import com.abug.cart.domain.valueobject.CartId;
+import com.abug.cart.domain.valueobject.OrderId;
+import com.abug.cart.domain.valueobject.UserId;
 
 public final class CartPersistenceMapper {
     private CartPersistenceMapper() {}
