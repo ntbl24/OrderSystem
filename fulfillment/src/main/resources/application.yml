@@ -3,12 +3,64 @@ spring:
     name: fulfillment-service
   datasource:
     url: "${FULFILLMENT_DB_URL:jdbc:postgresql://localhost:5432/fulfillment}"
-    username: "root"
-    password: "root"
+    username: "${DB_USERNAME:root}"
+    password: "${DB_PASSWORD:root}"
   jpa:
     hibernate:
       ddl-auto: update
+  kafka:
+    bootstrap-servers: "${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}"
+    consumer:
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      group-id: "${FULFILLMENT_CONSUMER_GROUP:fulfillment-service-v1}"
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        delivery.timeout.ms: 15000
+        request.timeout.ms: 10000
+
 server:
   port: 8085
   servlet:
     context-path: /fulfillment
+
+jwt:
+  issuer: "${JWT_ISSUER:abug.com}"
+  audience: "${JWT_AUDIENCE:order-system}"
+  jwks-uri: "${JWT_JWKS_URI:http://localhost:8080/identity/oauth2/jwks}"
+
+fulfillment:
+  default-location-id: "${FULFILLMENT_DEFAULT_LOCATION_ID:}"
+  default-location-code: "${FULFILLMENT_DEFAULT_LOCATION_CODE:DEFAULT}"
+  default-location-name: "${FULFILLMENT_DEFAULT_LOCATION_NAME:Default Warehouse}"
+  scheduling:
+    enabled: "${FULFILLMENT_SCHEDULING_ENABLED:true}"
+    outbox-poll-ms: "${FULFILLMENT_OUTBOX_POLL_MS:1000}"
+    reconciliation-poll-ms: "${FULFILLMENT_RECONCILIATION_POLL_MS:30000}"
+    creating-stuck-seconds: "${FULFILLMENT_CREATING_STUCK_SECONDS:300}"
+    open-sla-hours: "${FULFILLMENT_OPEN_SLA_HOURS:24}"
+  kafka:
+    enabled: "${FULFILLMENT_KAFKA_ENABLED:true}"
+    topics:
+      order-events: "${ORDER_FULFILLMENT_EVENTS_TOPIC:order.fulfillment.events.v1}"
+      fulfillment-events: "${FULFILLMENT_EVENTS_TOPIC:fulfillment.events.v1}"
+  services:
+    inventory:
+      url: "${INVENTORY_SERVICE_URL:http://localhost:8091/inventory}"
+      service-token: "${FULFILLMENT_INVENTORY_SERVICE_TOKEN:}"
+      validate-location-on-startup: "${FULFILLMENT_VALIDATE_LOCATION_ON_STARTUP:false}"
+    order:
+      url: "${ORDER_SERVICE_URL:http://localhost:8083/order}"
+      service-token: "${FULFILLMENT_ORDER_SERVICE_TOKEN:}"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus

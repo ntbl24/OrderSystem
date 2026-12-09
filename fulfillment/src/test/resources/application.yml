@@ -7,3 +7,15 @@ spring:
   jpa:
     hibernate:
       ddl-auto: create-drop
+
+fulfillment:
+  default-location-id: "00000000-0000-0000-0000-000000000001"
+  default-location-code: "WH-HCM-01"
+  default-location-name: "Default Warehouse"
+  scheduling:
+    enabled: false
+  kafka:
+    enabled: false
+  services:
+    inventory:
+      validate-location-on-startup: false
