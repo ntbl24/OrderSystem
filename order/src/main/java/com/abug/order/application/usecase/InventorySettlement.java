@@ -1,7 +1,7 @@
 package com.abug.order.application.usecase;
 
 import com.abug.order.application.port.out.ProductStockPort;
-import com.abug.order.domain.Order;
+import com.abug.order.domain.model.Order;
 import com.abug.order.domain.ReservationStatus;
 import org.springframework.stereotype.Component;
 
@@ -14,7 +14,7 @@ public class InventorySettlement {
         if (!order.requiresReservationTransition(target))
             return;
         port.settle(order.getId(), order.getItems().stream()
-                .map(line -> new ProductStockPort.Line(line.getProductId(), line.getQuantity())).toList(), target.name());
+                .map(line -> new ProductStockPort.Line(line.getVariantId(), line.getQuantity())).toList(), target.name());
         order.transitionReservation(target);
     }
 }

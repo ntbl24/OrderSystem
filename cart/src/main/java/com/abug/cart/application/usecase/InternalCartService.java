@@ -32,6 +32,7 @@ public class InternalCartService implements InternalCartUseCase {
     public Cart lockForCheckout(CartId cartId) {
         Cart cart = carts.lockById(cartId)
                 .orElseThrow(() -> new AppException(ErrorCode.CART_NOT_FOUND));
+        cart.requireMutable(clock.instant());
         pricing.refresh(cart);
         cart.lockForCheckout(clock.instant());
         return carts.save(cart);

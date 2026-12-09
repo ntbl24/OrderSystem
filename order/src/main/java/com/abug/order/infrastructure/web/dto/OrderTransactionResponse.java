@@ -1,6 +1,6 @@
 package com.abug.order.infrastructure.web.dto;
 
-import com.abug.order.domain.OrderTransaction;
+import com.abug.order.domain.model.OrderTransaction;
 import com.abug.order.domain.TransactionType;
 
 import java.time.Instant;

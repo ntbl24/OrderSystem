@@ -1,6 +1,12 @@
 spring:
   application:
     name: payment-service
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    properties:
+      security.protocol: ${KAFKA_SECURITY_PROTOCOL:PLAINTEXT}
+      sasl.mechanism: ${KAFKA_SASL_MECHANISM:PLAIN}
+      sasl.jaas.config: ${KAFKA_SASL_JAAS_CONFIG:}
   datasource:
     url: "${PAYMENT_DB_URL:jdbc:postgresql://localhost:5432/payment}"
     username: "${PAYMENT_DB_USERNAME:root}"
@@ -20,6 +26,12 @@ payment:
     api-url: "${VNPAY_API_URL:https://sandbox.vnpayment.vn/merchant_webapi/api/transaction}"
     return-url: "${VNPAY_RETURN_URL:https://localhost:8888/api/v1/payment/vnpay/return}"
     server-ip: "${VNPAY_SERVER_IP:127.0.0.1}"
+app:
+  checkout:
+    enabled: ${CHECKOUT_ENABLED:false}
+    commands-topic: ${CHECKOUT_PAYMENT_COMMANDS_TOPIC:checkout.payment.commands.v1}
+    events-topic: ${CHECKOUT_PAYMENT_EVENTS_TOPIC:checkout.payment.events.v1}
+    group-id: ${CHECKOUT_PAYMENT_GROUP:payment-checkout-v1}
 jwt:
   issuer: ${JWT_ISSUER:abug.com}
   audience: ${JWT_AUDIENCE:order-system}

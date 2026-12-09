@@ -160,18 +160,36 @@ public class VnPayPaymentProviderAdapter implements PaymentProvider {
                 || !providerReference.equals(r.get("vnp_TxnRef"))) {
             return new PaymentProviderResult(PaymentProviderResult.Outcome.UNKNOWN, null, null, "Unverified querydr response");
         }
+        // querydr uses a pipe-delimited response signature, not the redirect query-string signature.
+        if (!equalSignature(r.get("vnp_SecureHash"), sign(join(r,
+                "ResponseId", "Command", "ResponseCode", "Message", "TmnCode", "TxnRef", "Amount",
+                "BankCode", "PayDate", "TransactionNo", "TransactionType", "TransactionStatus", "OrderInfo")))
+                || !"00".equals(r.get("vnp_ResponseCode")) || !"querydr".equals(r.get("vnp_Command"))) {
+            return new PaymentProviderResult(PaymentProviderResult.Outcome.UNKNOWN, null, null, "Unverified querydr response");
+        }
+        long verifiedAmount;
+        try {
+            long scaled = Long.parseLong(r.getOrDefault("vnp_Amount", ""));
+            if (scaled <= 0 || scaled % 100 != 0) throw new NumberFormatException();
+            verifiedAmount = scaled / 100;
+        } catch (NumberFormatException invalid) {
+            return new PaymentProviderResult(PaymentProviderResult.Outcome.UNKNOWN, null, null, "Invalid querydr amount");
+        }
         String status = r.get("vnp_TransactionStatus");
         String type = r.get("vnp_TransactionType");
         if ("02".equals(type) && "00".equals(status)) {
             return new PaymentProviderResult(PaymentProviderResult.Outcome.REFUNDED, null, r.get("vnp_TransactionNo"), "Refunded");
         }
-        if ("00".equals(status)) {
-            return new PaymentProviderResult(PaymentProviderResult.Outcome.SUCCEEDED, r.get("vnp_TransactionNo"), null, "Succeeded");
+        if ("01".equals(type) && "00".equals(status) && r.getOrDefault("vnp_TransactionNo", "").matches("[1-9][0-9]{0,31}")) {
+            return new PaymentProviderResult(PaymentProviderResult.Outcome.SUCCEEDED, r.get("vnp_TransactionNo"), null, "Succeeded", verifiedAmount, "VND");
         }
         if ("01".equals(status)) {
             return new PaymentProviderResult(PaymentProviderResult.Outcome.PENDING, null, null, "Pending");
         }
-        return new PaymentProviderResult(PaymentProviderResult.Outcome.FAILED, null, null, "Failed: " + status);
+        if ("01".equals(type) && Set.of("02", "04", "05", "06", "07", "09").contains(status)) {
+            return new PaymentProviderResult(PaymentProviderResult.Outcome.FAILED, null, null, "Failed: " + status, verifiedAmount, "VND");
+        }
+        return new PaymentProviderResult(PaymentProviderResult.Outcome.UNKNOWN, null, null, "Unknown querydr status");
     }
 
     @Override

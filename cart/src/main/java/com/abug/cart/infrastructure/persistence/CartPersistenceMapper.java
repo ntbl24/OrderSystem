@@ -9,7 +9,7 @@ public final class CartPersistenceMapper {
     private CartPersistenceMapper() {}
 
     public static Cart domain(CartEntity entity) {
-        return Cart.restore(
+        Cart cart = Cart.restore(
                 new CartId(entity.getId()),
                 entity.getUserId() == null ? null : UserId.of(entity.getUserId()),
                 entity.getEmail(),
@@ -24,9 +24,12 @@ public final class CartPersistenceMapper {
                 entity.getItems().stream().map(CartItemMapper::toDomain).toList(),
                 entity.getAddresses().stream().map(CartItemMapper::toDomainAddress).toList()
         );
+        cart.restoreCheckoutOwner(entity.getCheckoutOwnerId());
+        return cart;
     }
 
     public static void copy(Cart cart, CartEntity entity) {
+        entity.checkoutOwner(cart.getCheckoutOwnerId());
         entity.update(
                 cart.getUserId() == null ? null : cart.getUserId().value(),
                 cart.getEmail(),

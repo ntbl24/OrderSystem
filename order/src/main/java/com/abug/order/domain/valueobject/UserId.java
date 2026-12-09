@@ -1,4 +1,4 @@
-package com.abug.order.domain;
+package com.abug.order.domain.valueobject;
 
 import java.util.UUID;
 

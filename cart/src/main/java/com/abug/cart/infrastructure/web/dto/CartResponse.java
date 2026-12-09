@@ -22,7 +22,8 @@ public record CartResponse(
         Instant expiresAt,
         Long rowVersion,
         List<CartItemResponse> items,
-        List<CartAddressResponse> addresses
+        List<CartAddressResponse> addresses,
+        UUID checkoutOwnerId
 ) {
     public static CartResponse from(Cart cart) {
         return new CartResponse(
@@ -40,7 +41,8 @@ public record CartResponse(
                 cart.getExpiresAt(),
                 cart.getRowVersion(),
                 cart.getItems().stream().map(CartItemResponse::from).toList(),
-                cart.getAddresses().stream().map(CartAddressResponse::from).toList()
+                cart.getAddresses().stream().map(CartAddressResponse::from).toList(),
+                cart.getCheckoutOwnerId()
         );
     }
 }

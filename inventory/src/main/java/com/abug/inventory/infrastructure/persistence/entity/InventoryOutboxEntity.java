@@ -33,7 +33,7 @@ public class InventoryOutboxEntity {
     @Column(name = "aggregate_id", nullable = false)
     private UUID aggregateId;
 
-    @Column(nullable = false, length = 4000)
+    @Column(nullable = false, length = 65536)
     private String payload;
 
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -50,6 +50,29 @@ public class InventoryOutboxEntity {
         outbox.payload = payload;
         outbox.createdAt = now;
         return outbox;
+    }
+
+    @Column(length = 250)
+    private String topic;
+    private UUID leaseToken;
+    private Instant leaseUntil;
+    private Instant nextAttemptAt;
+    private Integer attempts;
+    private Boolean quarantined;
+
+    public void routeTo(String topic) { this.topic = topic; }
+    public UUID claim(Instant now) {
+        this.leaseToken = UUID.randomUUID();
+        this.leaseUntil = now.plusSeconds(60);
+        this.attempts = attempts == null ? 1 : attempts + 1;
+        return leaseToken;
+    }
+    public boolean ownedBy(UUID token) { return token.equals(leaseToken); }
+    public void retry(Instant now) {
+        this.leaseUntil = null;
+        this.leaseToken = null;
+        this.nextAttemptAt = now.plusSeconds(Math.min(300, 1L << Math.min(8, attempts)));
+        if (attempts >= 20) this.quarantined = true;
     }
 
     public void markPublished(Instant at) {

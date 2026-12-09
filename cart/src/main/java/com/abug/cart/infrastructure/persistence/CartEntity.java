@@ -65,6 +65,11 @@ public class CartEntity {
     @Column(name = "total", nullable = false)
     private long total;
 
+    @Column(name = "checkout_owner_id")
+    private UUID checkoutOwnerId;
+
+    void checkoutOwner(UUID owner) { this.checkoutOwnerId = owner; }
+
     @Column(name = "order_id")
     private UUID orderId;
 

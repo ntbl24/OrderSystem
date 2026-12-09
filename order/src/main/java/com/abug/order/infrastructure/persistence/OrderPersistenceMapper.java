@@ -1,6 +1,9 @@
 package com.abug.order.infrastructure.persistence;
 
-import com.abug.order.domain.*;
+import com.abug.order.domain.model.Order;
+import com.abug.order.domain.model.OrderAddress;
+import com.abug.order.domain.model.OrderItem;
+import com.abug.order.domain.model.OrderTransaction;
 import com.abug.order.domain.valueobject.*;
 
 public final class OrderPersistenceMapper {

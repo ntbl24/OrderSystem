@@ -1,6 +1,6 @@
 package com.abug.order.infrastructure.web.dto;
 
-import com.abug.order.domain.Order;
+import com.abug.order.domain.model.Order;
 import com.abug.order.domain.OrderStatus;
 import com.abug.order.domain.PaymentStatus;
 import com.abug.order.domain.ReservationStatus;

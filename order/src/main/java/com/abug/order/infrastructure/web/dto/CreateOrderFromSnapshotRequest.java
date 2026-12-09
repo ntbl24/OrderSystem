@@ -3,7 +3,7 @@ package com.abug.order.infrastructure.web.dto;
 import com.abug.order.application.port.in.PlaceOrderUseCase.CreateOrderFromSnapshotCommand;
 import com.abug.order.application.port.in.PlaceOrderUseCase.SnapshotAddress;
 import com.abug.order.application.port.in.PlaceOrderUseCase.SnapshotItem;
-import com.abug.order.domain.UserId;
+import com.abug.order.domain.valueobject.UserId;
 import com.abug.order.domain.valueobject.CartId;
 import com.abug.order.domain.valueobject.ProductId;
 import com.abug.order.domain.valueobject.VariantId;

@@ -21,6 +21,7 @@ public class JpaReservationAdapter implements ReservationRepository {
             List.of(ReservationStatus.ACTIVE, ReservationStatus.PARTIALLY_FULFILLED);
 
     private final ReservationJpaRepository jpaRepository;
+    private final jakarta.persistence.EntityManager entityManager;
 
     @Override
     public Reservation save(Reservation reservation) {
@@ -79,6 +80,19 @@ public class JpaReservationAdapter implements ReservationRepository {
 
     @Override
     public List<Reservation> findExpiredOpenReservations(Instant now) {
+        // Match command lock order: workflow first, reservation second. Query only scalars before locking
+        // so a command finishing while we wait cannot leave stale managed reservations in this context.
+        List<String> references = entityManager.createQuery(
+                "select distinct r.referenceId from ReservationEntity r where r.status in :statuses "
+                        + "and r.expiresAt <= :now and r.referenceId is not null order by r.referenceId", String.class)
+                .setParameter("statuses", OPEN_STATUSES).setParameter("now", now).getResultList();
+        for (String reference : references) {
+            java.util.UUID orderId;
+            try { orderId = java.util.UUID.fromString(reference); }
+            catch (IllegalArgumentException legacyReference) { continue; }
+            entityManager.find(com.abug.inventory.infrastructure.persistence.entity.InventoryCheckoutEntity.class,
+                    orderId, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        }
         return jpaRepository.findByStatusInAndExpiresAtIsNotNullAndExpiresAtLessThanEqual(OPEN_STATUSES, now)
                 .stream().map(this::toDomain).toList();
     }

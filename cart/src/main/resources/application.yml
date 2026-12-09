@@ -1,6 +1,21 @@
 spring:
   application:
     name: cart-service
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    security:
+      protocol: ${KAFKA_SECURITY_PROTOCOL:PLAINTEXT}
+    properties:
+      sasl.mechanism: ${KAFKA_SASL_MECHANISM:PLAIN}
+      sasl.jaas.config: ${KAFKA_SASL_JAAS_CONFIG:}
+    consumer:
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
   datasource:
     url: "${CART_DB_URL:jdbc:postgresql://localhost:5432/cart}"
     username: "${CART_DB_USERNAME:root}"
@@ -13,8 +28,13 @@ server:
   servlet:
     context-path: /cart
 app:
+  checkout:
+    enabled: ${CHECKOUT_ENABLED:false}
+    commands-topic: ${CHECKOUT_CART_COMMANDS_TOPIC:checkout.cart.commands.v1}
+    replies-topic: ${CHECKOUT_CART_REPLIES_TOPIC:checkout.cart.events.v1}
   services:
     catalog:
+      service-token: ${CART_CATALOG_SERVICE_TOKEN:}
       url: ${CATALOG_SERVICE_URL:http://localhost:8090/catalog}
   cart:
     default-currency: VND

@@ -28,6 +28,7 @@ public class Cart {
     private long taxTotal;
     private long total;
     private OrderId orderId;
+    private java.util.UUID checkoutOwnerId;
     private Instant expiresAt;
     private final Long rowVersion;
     private final List<CartItem> items = new ArrayList<>();
@@ -182,6 +183,7 @@ public class Cart {
             Map<String, String> variantOptions,
             long unitPrice
     ) {
+        if (status != CartStatus.ACTIVE) throw new AppException(ErrorCode.CART_LOCKED);
         for (int i = 0; i < items.size(); i++) {
             CartItem existing = items.get(i);
             if (existing.getVariantId().equals(variantId)) {
@@ -196,10 +198,12 @@ public class Cart {
         if (items.isEmpty()) {
             throw new AppException(ErrorCode.CART_EMPTY);
         }
+        this.checkoutOwnerId = null;
         this.status = CartStatus.CHECKOUT_PENDING;
     }
 
     public void unlockFromCheckout() {
+        requireUnowned();
         if (this.status == CartStatus.ACTIVE) {
             return;
         }
@@ -210,6 +214,7 @@ public class Cart {
     }
 
     public void completeCheckout(OrderId orderId) {
+        requireUnowned();
         Objects.requireNonNull(orderId, "OrderId cannot be null");
         if (this.status == CartStatus.COMPLETED && orderId.equals(this.orderId)) {
             return;
@@ -222,10 +227,64 @@ public class Cart {
     }
 
     public void markExpired() {
+        requireUnowned();
         if (this.status == CartStatus.COMPLETED) {
             throw new AppException(ErrorCode.CART_NOT_ACTIVE, "Completed cart cannot expire");
         }
         this.status = CartStatus.EXPIRED;
+    }
+
+    public java.util.UUID getCheckoutOwnerId() { return checkoutOwnerId; }
+
+    // Persistence restoration only; lifecycle changes must use owner-aware methods.
+    public void restoreCheckoutOwner(java.util.UUID owner) { this.checkoutOwnerId = owner; }
+
+    private void requireUnowned() {
+        if (checkoutOwnerId != null) throw new AppException(ErrorCode.CART_LOCKED);
+    }
+
+    public void requireBuyer(java.util.UUID buyer) {
+        if (buyer == null || userId == null || !buyer.equals(userId.value()))
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+    }
+
+    public void lockForCheckout(java.util.UUID owner, Instant now) {
+        Objects.requireNonNull(owner);
+        lockForCheckout(now);
+        checkoutOwnerId = owner;
+    }
+
+    public void unlockFromCheckout(java.util.UUID owner, java.util.UUID buyer) {
+        unlockFromCheckout(owner, buyer, null);
+    }
+
+    public void unlockFromCheckout(java.util.UUID owner, java.util.UUID buyer, OrderId cleanupOrder) {
+        requireBuyer(buyer);
+        Objects.requireNonNull(owner);
+        if (status == CartStatus.ACTIVE && checkoutOwnerId == null) {
+            checkoutOwnerId = owner;
+            return;
+        }
+        if (!Objects.equals(owner, checkoutOwnerId) || owner == null)
+            throw new AppException(ErrorCode.CART_LOCKED);
+        if (status == CartStatus.ACTIVE) return;
+        if (status == CartStatus.COMPLETED && cleanupOrder != null && cleanupOrder.equals(orderId)) {
+            return;
+        }
+        if (status != CartStatus.CHECKOUT_PENDING) throw new AppException(ErrorCode.CART_NOT_ACTIVE);
+        status = CartStatus.ACTIVE;
+        // Retain the last owner as a cleanup tombstone until a new lock replaces it.
+    }
+
+    public void completeCheckout(java.util.UUID owner, java.util.UUID buyer, OrderId order) {
+        requireBuyer(buyer);
+        if (!Objects.equals(owner, checkoutOwnerId) || owner == null)
+            throw new AppException(ErrorCode.CART_LOCKED);
+        Objects.requireNonNull(order);
+        if (status == CartStatus.COMPLETED && order.equals(orderId)) return;
+        if (status != CartStatus.CHECKOUT_PENDING) throw new AppException(ErrorCode.CART_NOT_ACTIVE);
+        orderId = order;
+        status = CartStatus.COMPLETED;
     }
 
     public boolean isExpired(Instant now) {

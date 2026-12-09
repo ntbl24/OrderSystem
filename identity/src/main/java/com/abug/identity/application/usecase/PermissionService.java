@@ -12,7 +12,7 @@ import java.util.List;
 
 @Service
 @RequiredArgsConstructor
-public class PermissionService implements PermissionUseCase {
+public class    PermissionService implements PermissionUseCase {
     private final PermissionRepository permissionRepository;
 
     @Transactional

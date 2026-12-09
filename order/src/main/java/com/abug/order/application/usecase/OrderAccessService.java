@@ -3,8 +3,8 @@ package com.abug.order.application.usecase;
 import com.abug.order.application.port.out.CurrentUserPort;
 import com.abug.order.common.exception.AppException;
 import com.abug.order.common.exception.ErrorCode;
-import com.abug.order.domain.Order;
-import com.abug.order.domain.UserId;
+import com.abug.order.domain.model.Order;
+import com.abug.order.domain.valueobject.UserId;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 

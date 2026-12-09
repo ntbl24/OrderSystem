@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 import com.abug.order.domain.valueobject.OrderId;
-import com.abug.order.domain.UserId;
+import com.abug.order.domain.valueobject.UserId;
 
 public interface PayableOrderUseCase {
     PayableOrder lockForPayment(OrderId id, UserId buyerId);

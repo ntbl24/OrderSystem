@@ -61,8 +61,13 @@ public interface PaymentProvider {
             Outcome outcome,
             String providerTransactionId,
             String providerRefundId,
-            String message
+            String message,
+            Long verifiedAmount,
+            String verifiedCurrency
     ) {
+        public PaymentProviderResult(Outcome outcome, String providerTransactionId, String providerRefundId, String message) {
+            this(outcome, providerTransactionId, providerRefundId, message, null, null);
+        }
         public enum Outcome {
             SUCCEEDED,
             PENDING,

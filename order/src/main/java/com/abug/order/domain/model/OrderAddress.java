@@ -1,4 +1,4 @@
-package com.abug.order.domain;
+package com.abug.order.domain.model;
 
 import com.abug.order.common.exception.AppException;
 import com.abug.order.common.exception.ErrorCode;

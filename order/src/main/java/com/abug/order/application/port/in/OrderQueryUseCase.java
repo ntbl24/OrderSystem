@@ -1,8 +1,8 @@
 package com.abug.order.application.port.in;
 
-import com.abug.order.domain.Order;
+import com.abug.order.domain.model.Order;
 import com.abug.order.domain.OrderStatus;
-import com.abug.order.domain.UserId;
+import com.abug.order.domain.valueobject.UserId;
 import com.abug.order.domain.valueobject.OrderId;
 import com.abug.order.domain.valueobject.OrderNumber;
 import org.springframework.data.domain.Page;

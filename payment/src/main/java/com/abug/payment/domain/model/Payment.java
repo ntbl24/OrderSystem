@@ -207,6 +207,24 @@ public final class Payment {
         return true;
     }
 
+    /** Verified financial facts must survive local cancellation and excess/late money. */
+    public boolean recordVerifiedCapture(UUID attemptId, long captureAmount, String providerTransactionId,
+                                         String idempotencyKey, Instant now) {
+        if (captureAmount <= 0 || providerTransactionId == null || providerTransactionId.isBlank()) {
+            throw new AppException(ErrorCode.INVALID_INPUT, "Invalid verified capture");
+        }
+        if (hasTransactionKey(idempotencyKey) || transactions.stream().anyMatch(t ->
+                t.transactionType() == TransactionType.CAPTURE && providerTransactionId.equals(t.providerTransactionId()))) return false;
+        boolean review = status == PaymentStatus.CANCELED || status == PaymentStatus.REFUNDED
+                || status == PaymentStatus.REQUIRES_REVIEW || Math.addExact(capturedAmount, captureAmount) > amount;
+        transactions.add(PaymentTransaction.create(attemptId, TransactionType.CAPTURE, captureAmount,
+                providerTransactionId, TransactionStatus.SUCCEEDED, idempotencyKey, now));
+        findAttempt(attemptId).orElseThrow().transitionTo(AttemptStatus.CAPTURED, now);
+        recomputeTotalsAndStatus(now);
+        if (review) status = PaymentStatus.REQUIRES_REVIEW;
+        return true;
+    }
+
     public void recordFailed(UUID attemptId, Instant now) {
         findAttempt(attemptId).ifPresent(a -> {
             if (a.getStatus() != AttemptStatus.CAPTURED) {

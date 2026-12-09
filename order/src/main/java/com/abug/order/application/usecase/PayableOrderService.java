@@ -5,7 +5,7 @@ import com.abug.order.application.port.out.OrderRepository;
 import com.abug.order.common.exception.AppException;
 import com.abug.order.common.exception.ErrorCode;
 import com.abug.order.domain.OrderStatus;
-import com.abug.order.domain.UserId;
+import com.abug.order.domain.valueobject.UserId;
 import com.abug.order.domain.valueobject.OrderId;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

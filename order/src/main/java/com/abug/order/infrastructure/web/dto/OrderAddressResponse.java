@@ -1,6 +1,6 @@
 package com.abug.order.infrastructure.web.dto;
 
-import com.abug.order.domain.OrderAddress;
+import com.abug.order.domain.model.OrderAddress;
 
 import java.util.UUID;
 

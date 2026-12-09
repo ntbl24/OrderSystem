@@ -475,7 +475,8 @@ public class ReservationService implements ReservationUseCase {
                         "reservationId", reservation.id().toString(),
                         "inventoryItemId", reservation.inventoryItemId().toString(),
                         "locationId", reservation.locationId().toString(),
-                        "releasedQuantity", released
+                        "releasedQuantity", released,
+                        "referenceId", reservation.referenceId() != null ? reservation.referenceId() : ""
                 ));
             }
             count++;

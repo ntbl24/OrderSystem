@@ -15,7 +15,7 @@ public class ProductStockAdapter implements ProductStockPort {
 
     @Override
     public void settle(OrderId orderId, List<Line> lines, String target) {
-        List<SettleStockRequest.Item> items = lines.stream().map(line -> new SettleStockRequest.Item(line.productId().toString(), line.quantity())).toList();
+        List<SettleStockRequest.Item> items = lines.stream().map(line -> new SettleStockRequest.Item(line.variantId().toString(), line.quantity())).toList();
         SettleStockRequest request = new SettleStockRequest(
                 orderId.toString(),
                 items,

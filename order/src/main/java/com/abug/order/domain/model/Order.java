@@ -1,11 +1,9 @@
-package com.abug.order.domain;
+package com.abug.order.domain.model;
 
 import com.abug.order.common.exception.AppException;
 import com.abug.order.common.exception.ErrorCode;
-import com.abug.order.domain.valueobject.CartId;
-import com.abug.order.domain.valueobject.OrderId;
-import com.abug.order.domain.valueobject.OrderNumber;
-import com.abug.order.domain.valueobject.PaymentId;
+import com.abug.order.domain.*;
+import com.abug.order.domain.valueobject.*;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -38,7 +36,7 @@ public class Order {
     private Instant canceledAt;
     private String cancelReason;
     private PaymentId paymentId;
-    private PaymentId reviewPaymentId;
+    private final PaymentId reviewPaymentId;
     private final Long rowVersion;
     private final List<OrderItem> items;
     private final List<OrderTransaction> transactions;
@@ -211,6 +209,20 @@ public class Order {
                 items,
                 transactions
         );
+    }
+
+    /** New saga Orders do not claim a hold until Inventory confirms it. */
+    public void awaitingReservation() {
+        if (this.status != OrderStatus.PENDING || this.reservationStatus != ReservationStatus.HELD)
+            throw new AppException(ErrorCode.CONFLICT, "Cannot initialize reservation state");
+        this.reservationStatus = ReservationStatus.NOT_RESERVED;
+    }
+
+    public void reservationHeld() {
+        if (this.reservationStatus == ReservationStatus.HELD) return;
+        if (this.reservationStatus != ReservationStatus.NOT_RESERVED)
+            throw new AppException(ErrorCode.CONFLICT, "Reservation is no longer reservable");
+        this.reservationStatus = ReservationStatus.HELD;
     }
 
     public void confirm() {

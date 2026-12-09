@@ -1,6 +1,7 @@
 package com.abug.payment.application.usecase;
 
 import com.abug.payment.application.port.in.PaymentWebhookUseCase;
+import com.abug.payment.application.port.out.CheckoutPaymentPort;
 import com.abug.payment.application.port.out.PaymentProvider;
 import com.abug.payment.application.port.out.PaymentProvider.NormalizedWebhookEvent;
 import com.abug.payment.application.port.out.PaymentProvider.WebhookRequest;
@@ -20,6 +21,14 @@ public class PaymentWebhookService implements PaymentWebhookUseCase {
     private final PaymentProviderRegistry providerRegistry;
     private final PaymentRepository payments;
     private final Clock clock;
+
+    // Optional setter preserves the public three-argument constructor used by existing clients/tests.
+    private CheckoutPaymentPort checkout;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCheckout(CheckoutPaymentPort checkout) {
+        this.checkout = checkout;
+    }
 
     @Override
     @Transactional
@@ -42,22 +51,26 @@ public class PaymentWebhookService implements PaymentWebhookUseCase {
             return new WebhookAck("04", "Invalid Amount");
         }
 
-        if (payment.getStatus() == PaymentStatus.PAID && event.succeeded()) {
-            return new WebhookAck("02", "Order already confirmed");
-        }
-
         PaymentAttempt attempt = payment.findAttemptByProviderReference(event.providerReference()).orElse(null);
         if (attempt == null) {
             return new WebhookAck("01", "Attempt not Found");
         }
 
+        if (!event.succeeded() && "01".equals(event.rawStatusCode())) {
+            return new WebhookAck("00", "Pending; no verified failure");
+        }
         if (event.succeeded()) {
             String idemKey = "webhook:" + provider.providerCode() + ":" + event.providerTransactionId();
-            payment.recordCaptured(attempt.getId(), event.amount(), event.providerTransactionId(), idemKey, clock.instant());
+            boolean captured = payment.recordVerifiedCapture(attempt.getId(), event.amount(), event.providerTransactionId(), idemKey, clock.instant());
+            if (!captured) return new WebhookAck("02", "Order already confirmed");
         } else {
             payment.recordFailed(attempt.getId(), clock.instant());
         }
         payments.save(payment);
+        if (checkout != null) {
+            checkout.captures(payment);
+            if (!event.succeeded()) checkout.failed(payment, attempt.getId(), "PROVIDER_" + event.rawStatusCode());
+        }
         return new WebhookAck("00", "Confirm Success");
     }
 

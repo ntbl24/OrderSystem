@@ -5,6 +5,27 @@ spring:
     url: "${ORDER_DB_URL:jdbc:postgresql://localhost:5432/order}"
     username: "${ORDER_DB_USERNAME:root}"
     password: "${ORDER_DB_PASSWORD:root}"
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    properties:
+      security.protocol: ${KAFKA_SECURITY_PROTOCOL:PLAINTEXT}
+      sasl.mechanism: ${KAFKA_SASL_MECHANISM:PLAIN}
+      sasl.jaas.config: ${KAFKA_SASL_JAAS_CONFIG:}
+    consumer:
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      properties:
+        max.poll.interval.ms: 300000
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+        delivery.timeout.ms: 30000
+        request.timeout.ms: 10000
   jpa:
     hibernate:
       ddl-auto: update
@@ -13,6 +34,13 @@ server:
   servlet:
     context-path: /order
 app:
+  checkout:
+    enabled: ${CHECKOUT_ENABLED:false}
+    cart-service-token: ${ORDER_CART_SERVICE_TOKEN:}
+    topics:
+      inventory-commands: ${INVENTORY_CHECKOUT_COMMANDS_TOPIC:checkout.inventory.commands.v1}
+      payment-commands: ${CHECKOUT_PAYMENT_COMMANDS_TOPIC:checkout.payment.commands.v1}
+      cart-commands: ${CHECKOUT_CART_COMMANDS_TOPIC:checkout.cart.commands.v1}
   workers:
     enabled: false
   services:

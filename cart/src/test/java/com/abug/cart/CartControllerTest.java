@@ -2,7 +2,7 @@ package com.abug.cart;
 
 import com.abug.cart.application.port.in.CartUseCase;
 import com.abug.cart.application.port.in.InternalCartUseCase;
-import com.abug.cart.common.configuration.SecurityConfig;
+import com.abug.cart.infrastructure.configuration.SecurityConfig;
 import com.abug.cart.domain.model.Cart;
 import com.abug.cart.domain.model.CartItem;
 import com.abug.cart.domain.valueobject.OrderId;

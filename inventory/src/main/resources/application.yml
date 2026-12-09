@@ -1,6 +1,22 @@
 spring:
   application:
     name: inventory-service
+  kafka:
+    bootstrap-servers: "${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}"
+    consumer:
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        delivery.timeout.ms: 15000
+        request.timeout.ms: 10000
+        max.block.ms: 10000
   datasource:
     url: "${INVENTORY_DB_URL:jdbc:postgresql://localhost:5432/inventory}"
     username: "${DB_USERNAME:root}"
@@ -20,6 +36,14 @@ inventory:
     poll-interval: "${INVENTORY_EXPIRY_POLL_INTERVAL:60000}"
   reconciliation:
     poll-interval: "${INVENTORY_RECONCILIATION_POLL_INTERVAL:300000}"
+
+app:
+  checkout:
+    enabled: "${CHECKOUT_ENABLED:false}"
+    commands-topic: "${INVENTORY_CHECKOUT_COMMANDS_TOPIC:checkout.inventory.commands.v1}"
+    events-topic: "${INVENTORY_CHECKOUT_EVENTS_TOPIC:checkout.inventory.events.v1}"
+    group-id: "${INVENTORY_CHECKOUT_GROUP_ID:inventory-checkout-v1}"
+    outbox-poll-ms: "${INVENTORY_CHECKOUT_OUTBOX_POLL_MS:1000}"
 
 jwt:
   issuer: ${JWT_ISSUER:abug.com}

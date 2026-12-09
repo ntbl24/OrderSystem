@@ -4,7 +4,7 @@ import com.abug.order.application.port.in.PaymentEventUseCase;
 import com.abug.order.application.port.out.OrderRepository;
 import com.abug.order.application.port.out.ProductStockPort;
 import com.abug.order.domain.OrderStatus;
-import com.abug.order.domain.OrderTransaction;
+import com.abug.order.domain.model.OrderTransaction;
 import com.abug.order.domain.ReservationStatus;
 import com.abug.order.domain.TransactionType;
 import lombok.RequiredArgsConstructor;

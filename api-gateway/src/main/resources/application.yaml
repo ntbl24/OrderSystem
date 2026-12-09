@@ -38,6 +38,13 @@ spring:
               - Path=${app.api-prefix}/inventory/**
             filters:
               - StripPrefix=2
+          - id: checkout-saga
+            uri: http://localhost:8083
+            predicates:
+              - Path=${app.api-prefix}/checkout,${app.api-prefix}/checkout/**
+            filters:
+              - StripPrefix=2
+              - PrefixPath=/order
           - id: order-service
             uri: http://localhost:8083
             predicates:

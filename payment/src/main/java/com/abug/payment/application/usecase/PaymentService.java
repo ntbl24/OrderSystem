@@ -1,6 +1,7 @@
 package com.abug.payment.application.usecase;
 
 import com.abug.payment.application.port.in.PaymentUseCase;
+import com.abug.payment.application.port.out.CheckoutPaymentPort;
 import com.abug.payment.application.port.out.CurrentUserPort;
 import com.abug.payment.application.port.out.PaymentProvider;
 import com.abug.payment.application.port.out.PaymentProvider.*;
@@ -31,6 +32,17 @@ public class PaymentService implements PaymentUseCase {
     private final PaymentProviderRegistry providerRegistry;
     private final CurrentUserPort currentUser;
     private final Clock clock;
+    private CheckoutPaymentPort checkout;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCheckout(CheckoutPaymentPort checkout) {
+        this.checkout = checkout;
+    }
+    private void requireLegacyPayment(Payment payment) {
+        if (checkout != null && checkout.owns(payment)) {
+            throw new AppException(ErrorCode.CONFLICT, "Checkout-owned payment requires durable checkout commands");
+        }
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -55,7 +67,10 @@ public class PaymentService implements PaymentUseCase {
         var existingByKey = payments.findByAttemptIdempotencyKey(key);
         if (existingByKey.isPresent()) {
             Payment existing = existingByKey.get();
-            if (!existing.getOrderId().equals(command.orderId())) {
+            requireLegacyPayment(existing);
+            if (!existing.getOrderId().equals(command.orderId()) || !java.util.Objects.equals(existing.getUserId(), command.userId())
+                    || existing.getAmount() != command.amount() || !existing.getCurrencyCode().equalsIgnoreCase(command.currencyCode())
+                    || existing.findAttemptByIdempotencyKey(key).map(a -> !a.getProvider().equalsIgnoreCase(command.provider())).orElse(true)) {
                 throw new AppException(ErrorCode.IDEMPOTENCY_CONFLICT);
             }
             return existing;
@@ -67,6 +82,7 @@ public class PaymentService implements PaymentUseCase {
         Payment payment = payments.findByOrderId(command.orderId())
                 .orElseGet(() -> Payment.create(command.orderId(), command.userId(), command.amount(), command.currencyCode(), now));
 
+        requireLegacyPayment(payment);
         if (payment.getAmount() != command.amount() || !payment.getCurrencyCode().equalsIgnoreCase(command.currencyCode())) {
             throw new AppException(ErrorCode.CONFLICT, "Payment amount or currency mismatch for order");
         }
@@ -100,6 +116,7 @@ public class PaymentService implements PaymentUseCase {
     public Payment authorize(PaymentId id, String idempotencyKey) {
         Payment payment = payments.lockById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.PAYMENT_NOT_FOUND));
+        requireLegacyPayment(payment);
         PaymentAttempt latest = latestAttempt(payment);
         PaymentProvider provider = providerRegistry.resolve(latest.getProvider());
 
@@ -119,6 +136,7 @@ public class PaymentService implements PaymentUseCase {
     public Payment capture(PaymentId id, long amount, String idempotencyKey) {
         Payment payment = payments.lockById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.PAYMENT_NOT_FOUND));
+        requireLegacyPayment(payment);
         PaymentAttempt latest = latestAttempt(payment);
         PaymentProvider provider = providerRegistry.resolve(latest.getProvider());
 
@@ -139,6 +157,7 @@ public class PaymentService implements PaymentUseCase {
     public Payment cancel(PaymentId id, String idempotencyKey) {
         Payment payment = payments.lockById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.PAYMENT_NOT_FOUND));
+        requireLegacyPayment(payment);
         if (!payment.getAttempts().isEmpty()) {
             PaymentAttempt latest = latestAttempt(payment);
             PaymentProvider provider = providerRegistry.resolve(latest.getProvider());
@@ -155,6 +174,7 @@ public class PaymentService implements PaymentUseCase {
     public Payment refund(PaymentId id, long amount, String reason, String actor, String idempotencyKey) {
         Payment payment = payments.lockById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.PAYMENT_NOT_FOUND));
+        requireLegacyPayment(payment);
 
         long refundAmount = amount > 0 ? amount : payment.getCapturedAmount() - payment.getRefundedAmount();
         if (refundAmount <= 0) {
@@ -203,6 +223,7 @@ public class PaymentService implements PaymentUseCase {
     public Payment recheck(PaymentId id) {
         Payment payment = payments.lockById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.PAYMENT_NOT_FOUND));
+        requireLegacyPayment(payment);
         if (payment.getAttempts().isEmpty()) {
             return payment;
         }
