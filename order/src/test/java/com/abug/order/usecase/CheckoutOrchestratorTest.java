@@ -33,9 +33,9 @@ class CheckoutOrchestratorTest {
     private CheckoutOrchestrator service;
     @BeforeEach void setup() {
         service=new CheckoutOrchestrator(store,carts,messages,user,orders,placement,json,Clock.fixed(now,ZoneOffset.UTC));
-        when(user.currentUserId()).thenReturn(buyer);
+        when(user.currentUserId()).thenReturn(UserId.of(buyer));
     }
-    private Command command() {return new Command(cart,1L,100000,"VND","vnpay",null);}
+    private Command command() {return new Command(CartId.of(cart),1L,100000,"VND","vnpay",null);}
     private CheckoutSaga saga() {return CheckoutSaga.start(buyer,cart,"checkout-key","fingerprint",1,100000,"VND","vnpay",null,now);}
     private void locked(CheckoutSaga s) {
         when(store.locked(eq(s.getId()),any())).thenAnswer(i -> ((Function<CheckoutSaga,Object>)i.getArgument(1)).apply(s));
@@ -46,13 +46,13 @@ class CheckoutOrchestratorTest {
         verify(store).create(any());verifyNoInteractions(carts,messages,placement);
     }
     @Test void start_shouldRejectUnsupportedProviderBeforePersisting() {
-        assertThatThrownBy(() -> service.checkout("checkout-key",new Command(cart,1L,100000,"VND","cash",null)))
+        assertThatThrownBy(() -> service.checkout("checkout-key",new Command(CartId.of(cart),1L,100000,"VND","cash",null)))
                 .isInstanceOfSatisfying(AppException.class,e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_INPUT));
         verifyNoInteractions(store,carts,messages);
     }
     @Test void get_shouldHideAnotherBuyerCheckout() {
         var s=saga();when(store.find(s.getId())).thenReturn(Optional.of(s));
-        when(user.currentUserId()).thenReturn(UUID.fromString("00000000-0000-0000-0000-000000000099"));
+        when(user.currentUserId()).thenReturn(UserId.of(UUID.fromString("00000000-0000-0000-0000-000000000099")));
         assertThatThrownBy(() -> service.get(s.getId())).isInstanceOfSatisfying(AppException.class,
                 e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND));
         verifyNoInteractions(orders);

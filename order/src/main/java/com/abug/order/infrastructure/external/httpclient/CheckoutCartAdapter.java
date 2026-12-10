@@ -3,6 +3,8 @@ package com.abug.order.infrastructure.external.httpclient;
 import com.abug.order.application.port.out.CheckoutCartPort;
 import com.abug.order.common.exception.AppException;
 import com.abug.order.common.exception.ErrorCode;
+import com.abug.order.domain.valueobject.CartId;
+import com.abug.order.domain.valueobject.UserId;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -34,17 +36,17 @@ public class CheckoutCartAdapter implements CheckoutCartPort {
     }
 
     @Override
-    public LockedCart lock(UUID checkoutId, UUID buyerId, UUID cartId, long version, long total, String currency) {
+    public LockedCart lock(UUID checkoutId, UserId buyerId, CartId cartId, long version, long total, String currency) {
         if (token.isBlank()) {
             throw new AppException(ErrorCode.INTERNAL_SERVER_ERROR, "Checkout service credentials are not configured");
         }
         try {
             String body = client.post()
-                    .uri("/internal/carts/{id}/checkout-lock", cartId)
+                    .uri("/internal/carts/{id}/checkout-lock", cartId.value())
                     .headers(h -> h.setBearerAuth(token))
                     .body(Map.of(
                             "checkoutId", checkoutId,
-                            "buyerId", buyerId,
+                            "buyerId", buyerId.value(),
                             "expectedVersion", version,
                             "expectedTotal", total,
                             "currencyCode", currency

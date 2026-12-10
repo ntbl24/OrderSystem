@@ -1,6 +1,7 @@
-package com.abug.order.infrastructure.persistence;
+package com.abug.order.infrastructure.persistence.jpa;
 
 import com.abug.order.domain.OrderStatus;
+import com.abug.order.infrastructure.persistence.entity.OrderEntity;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;

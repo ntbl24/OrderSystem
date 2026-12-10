@@ -1,4 +1,4 @@
-package com.abug.order.infrastructure.persistence;
+package com.abug.order.infrastructure.persistence.entity;
 
 import com.abug.order.domain.OrderStatus;
 import com.abug.order.domain.PaymentStatus;

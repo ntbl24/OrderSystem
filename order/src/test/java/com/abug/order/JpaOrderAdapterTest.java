@@ -11,7 +11,7 @@ import com.abug.order.domain.valueobject.CartId;
 import com.abug.order.domain.valueobject.ProductId;
 import com.abug.order.domain.valueobject.UserId;
 import com.abug.order.domain.valueobject.VariantId;
-import com.abug.order.infrastructure.persistence.JpaOrderAdapter;
+import com.abug.order.infrastructure.persistence.adapter.JpaOrderAdapter;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;

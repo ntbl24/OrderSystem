@@ -18,6 +18,6 @@ public record StartCheckoutRequest(
         @Size(max = 1000) String notes
 ) {
     public CheckoutUseCase.Command toCommand() {
-        return new CheckoutUseCase.Command(cartId, expectedVersion, expectedTotal, currencyCode, provider, notes);
+        return new CheckoutUseCase.Command(com.abug.order.domain.valueobject.CartId.of(cartId), expectedVersion, expectedTotal, currencyCode, provider, notes);
     }
 }

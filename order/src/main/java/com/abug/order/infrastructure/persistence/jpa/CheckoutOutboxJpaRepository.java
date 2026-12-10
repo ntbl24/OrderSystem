@@ -1,5 +1,6 @@
-package com.abug.order.infrastructure.persistence;
+package com.abug.order.infrastructure.persistence.jpa;
 
+import com.abug.order.infrastructure.persistence.entity.CheckoutOutboxEntity;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.*;

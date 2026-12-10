@@ -5,6 +5,11 @@ import com.abug.order.domain.model.CheckoutSaga;
 import com.abug.order.infrastructure.persistence.*;
 import java.time.*;
 import java.util.*;
+
+import com.abug.order.infrastructure.persistence.adapter.JpaCheckoutMessages;
+import com.abug.order.infrastructure.persistence.adapter.JpaCheckoutStore;
+import com.abug.order.infrastructure.persistence.jpa.CheckoutOutboxJpaRepository;
+import com.abug.order.infrastructure.persistence.jpa.CheckoutSagaJpaRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -16,7 +21,7 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.*;
 
 @DataJpaTest
-@Import({JpaCheckoutStore.class,JpaCheckoutMessages.class,CheckoutOutboxDelivery.class,CheckoutPersistenceTest.Config.class})
+@Import({JpaCheckoutStore.class, JpaCheckoutMessages.class,CheckoutOutboxDelivery.class,CheckoutPersistenceTest.Config.class})
 @Transactional(propagation=Propagation.NOT_SUPPORTED)
 class CheckoutPersistenceTest {
     @org.springframework.boot.test.context.TestConfiguration static class Config {
@@ -27,8 +32,10 @@ class CheckoutPersistenceTest {
     @Autowired JpaCheckoutMessages messages;
     @Autowired CheckoutOutboxDelivery delivery;
     @Autowired Clock clock;
-    @Autowired CheckoutSagaJpaRepository sagaRows;
-    @Autowired CheckoutOutboxJpaRepository outboxRows;
+    @Autowired
+    CheckoutSagaJpaRepository sagaRows;
+    @Autowired
+    CheckoutOutboxJpaRepository outboxRows;
     @org.junit.jupiter.api.AfterEach void cleanup() {outboxRows.deleteAll();sagaRows.deleteAll();}
     private CheckoutSaga saga(String key) {
         return CheckoutSaga.start(UUID.fromString("00000000-0000-0000-0000-000000000001"),UUID.randomUUID(),key,"fingerprint",1,100000,"VND","vnpay",null,clock.instant());

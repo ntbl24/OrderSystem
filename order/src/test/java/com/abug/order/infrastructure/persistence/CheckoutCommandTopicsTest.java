@@ -3,6 +3,10 @@ package com.abug.order.infrastructure.persistence;
 import com.abug.order.domain.model.CheckoutSaga;
 import java.time.*;
 import java.util.*;
+
+import com.abug.order.infrastructure.persistence.adapter.JpaCheckoutMessages;
+import com.abug.order.infrastructure.persistence.entity.CheckoutOutboxEntity;
+import com.abug.order.infrastructure.persistence.jpa.CheckoutOutboxJpaRepository;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;

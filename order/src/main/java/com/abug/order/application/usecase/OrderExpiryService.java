@@ -45,7 +45,7 @@ public class OrderExpiryService implements ExpireOrderUseCase {
             var candidate = orders.findById(id).orElseThrow();
             if (candidate.getExpiresAt() != null
                     && !candidate.getExpiresAt().isAfter(clock.instant())
-                    && cancellation.requestCancel(id.value())) {
+                    && cancellation.requestCancel(id)) {
                 return;
             }
         }

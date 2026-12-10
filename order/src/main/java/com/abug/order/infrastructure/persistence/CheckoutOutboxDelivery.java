@@ -1,5 +1,7 @@
 package com.abug.order.infrastructure.persistence;
 
+import com.abug.order.infrastructure.persistence.entity.CheckoutOutboxEntity;
+import com.abug.order.infrastructure.persistence.jpa.CheckoutOutboxJpaRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -24,15 +26,14 @@ public class CheckoutOutboxDelivery {
     public Optional<Delivery> claim() {
         var now = clock.instant();
         for (UUID id : repository.due(now, PageRequest.of(0, 20))) {
-            var e = repository.lockById(id).orElseThrow();
-            if (e.publishedAt != null
-                    || e.availableAt.isAfter(now)
-                    || (e.leaseUntil != null && e.leaseUntil.isAfter(now))) {
+            CheckoutOutboxEntity e = repository.lockById(id).orElseThrow();
+            if (e.getPublishedAt() != null
+                    || e.getAvailableAt().isAfter(now)
+                    || (e.getLeaseUntil() != null && e.getLeaseUntil().isAfter(now))) {
                 continue;
             }
-            e.leaseToken = UUID.randomUUID();
-            e.leaseUntil = now.plusSeconds(DELIVERY_LEASE_SECONDS);
-            return Optional.of(new Delivery(e.id, e.leaseToken, e.topic, e.sagaId.toString(), e.body));
+            e.lease(UUID.randomUUID(), now.plusSeconds(DELIVERY_LEASE_SECONDS));
+            return Optional.of(new Delivery(e.getId(), e.getLeaseToken(), e.getTopic(), e.getSagaId().toString(), e.getBody()));
         }
         return Optional.empty();
     }
@@ -40,16 +41,14 @@ public class CheckoutOutboxDelivery {
     @Transactional
     public void finish(Delivery d, boolean success) {
         var e = repository.lockById(d.id()).orElseThrow();
-        if (!Objects.equals(e.leaseToken, d.token()) || !e.leaseUntil.isAfter(clock.instant())) {
+        if (!Objects.equals(e.getLeaseToken(), d.token()) || !e.getLeaseUntil().isAfter(clock.instant())) {
             return;
         }
         if (success) {
-            e.publishedAt = clock.instant();
+            e.publish(clock.instant());
         } else {
-            e.attempts++;
-            e.availableAt = clock.instant().plusSeconds(Math.min(300, 1L << Math.min(8, e.attempts)));
+            e.retry(clock.instant().plusSeconds(Math.min(300, 1L << Math.min(8, e.getAttempts()))));
         }
-        e.leaseToken = null;
-        e.leaseUntil = null;
+        e.releaseLease();
     }
 }

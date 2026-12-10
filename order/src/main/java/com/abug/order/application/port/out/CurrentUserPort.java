@@ -1,7 +1,7 @@
 package com.abug.order.application.port.out;
 
-import java.util.UUID;
+import com.abug.order.domain.valueobject.UserId;
 
 public interface CurrentUserPort {
-    UUID currentUserId();
+    UserId currentUserId();
 }

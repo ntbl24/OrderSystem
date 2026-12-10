@@ -43,8 +43,8 @@ public class CheckoutOrchestrator implements CheckoutUseCase, CheckoutCancellati
 
     @Override
     public View checkout(String key, Command c) {
-        UUID buyer = user.currentUserId();
-        if (buyer == null) {
+        UserId buyer = user.currentUserId();
+        if (buyer == null || buyer.value() == null) {
             throw new AppException(ErrorCode.UNAUTHENTICATED);
         }
         if (key == null || key.isBlank() || key.length() > 128 || c == null || c.cartId() == null
@@ -56,20 +56,20 @@ public class CheckoutOrchestrator implements CheckoutUseCase, CheckoutCancellati
 
         String trimmedKey = key.trim();
         String hash = fingerprint(c);
-        var previous = store.findByKey(trimmedKey);
+        Optional<CheckoutSaga> previous = store.findByKey(trimmedKey);
         if (previous.isPresent()) {
             return replay(previous.get(), buyer, hash);
         }
 
-        var saga = CheckoutSaga.start(
-                buyer, c.cartId(), trimmedKey, hash,
+        CheckoutSaga saga = CheckoutSaga.start(
+                buyer.value(), c.cartId().value(), trimmedKey, hash,
                 c.expectedVersion(), c.expectedTotal(), c.currencyCode(), c.provider(), c.notes(),
                 clock.instant()
         );
         try {
             store.create(saga);
         } catch (DataIntegrityViolationException ex) {
-            // The failed create transaction has ended; never reload in its aborted DB transaction.
+            // The failed creation transaction has ended; never reload in its aborted DB transaction.
             return store.findByKey(trimmedKey)
                     .map(s -> replay(s, buyer, hash))
                     .orElseThrow(() -> new AppException(ErrorCode.CONFLICT, "Cart already has a checkout"));
@@ -80,18 +80,19 @@ public class CheckoutOrchestrator implements CheckoutUseCase, CheckoutCancellati
     @Override
     public View get(UUID id) {
         CheckoutSaga s = store.find(id).orElseThrow(() -> new AppException(ErrorCode.RESOURCE_NOT_FOUND));
-        if (!Objects.equals(s.getBuyerId(), user.currentUserId())) {
+        if (!Objects.equals(s.getBuyerId(), user.currentUserId().value())) {
             throw new AppException(ErrorCode.RESOURCE_NOT_FOUND);
         }
         return view(s);
     }
 
     @Override
-    public boolean requestCancel(UUID orderId) {
-        var found = store.findByOrder(orderId);
+    public boolean requestCancel(OrderId orderId) {
+        Optional<CheckoutSaga> found = store.findByOrder(orderId.value());
         if (found.isEmpty()) {
             return false;
         }
+
         store.locked(found.get().getId(), s -> {
             s.requestCancel(clock.instant());
             if (s.getStep() == Step.RECHECK) {
@@ -108,7 +109,7 @@ public class CheckoutOrchestrator implements CheckoutUseCase, CheckoutCancellati
         try {
             if (s.getStep() == Step.LOCK_CART) {
                 var locked = carts.lock(
-                        s.getId(), s.getBuyerId(), s.getCartId(),
+                        s.getId(), UserId.of(s.getBuyerId()), CartId.of(s.getCartId()),
                         s.getExpectedVersion(), s.getExpectedTotal(), s.getCurrencyCode()
                 );
                 store.fenced(claim, live -> {
@@ -174,8 +175,8 @@ public class CheckoutOrchestrator implements CheckoutUseCase, CheckoutCancellati
         });
     }
 
-    private View replay(CheckoutSaga s, UUID buyer, String hash) {
-        if (!Objects.equals(s.getBuyerId(), buyer)) {
+    private View replay(CheckoutSaga s, UserId buyer, String hash) {
+        if (!Objects.equals(s.getBuyerId(), buyer.value())) {
             throw new AppException(ErrorCode.RESOURCE_NOT_FOUND);
         }
         if (!s.getFingerprint().equals(hash)) {
@@ -238,7 +239,7 @@ public class CheckoutOrchestrator implements CheckoutUseCase, CheckoutCancellati
         var command = new PlaceOrderUseCase.CreateOrderFromSnapshotCommand(
                 CartId.of(c.id()),
                 "checkout:" + s.getId(),
-                UserId.of(s.getBuyerId()),
+                UserId.of(c.userId()),
                 c.currencyCode(),
                 c.items().stream().map(i -> new PlaceOrderUseCase.SnapshotItem(
                         ProductId.of(i.productId()),
@@ -360,7 +361,7 @@ public class CheckoutOrchestrator implements CheckoutUseCase, CheckoutCancellati
     }
 
     private void handlePaymentFailed(CheckoutSaga s, JsonNode p) {
-        if (s.getPaymentId() != null && !s.getPaymentId().toString().equals(p.path("paymentId").asText())) {
+        if (s.getPaymentId() != null && !s.getPaymentId().toString().equals(p.path("paymentId").asString())) {
             throw new IllegalArgumentException("Payment association mismatch");
         }
         if (!s.terminal() && !s.isPaid()) {
@@ -407,7 +408,7 @@ public class CheckoutOrchestrator implements CheckoutUseCase, CheckoutCancellati
             }
             case "InventoryReservationRejected" -> {
                 if (s.getStep() == Step.RESERVE) {
-                    s.compensate(p.path("code").asText("RESERVE_REJECTED"), now);
+                    s.compensate(p.path("code").asString("RESERVE_REJECTED"), now);
                     dispatch(s);
                 }
             }
@@ -415,16 +416,16 @@ public class CheckoutOrchestrator implements CheckoutUseCase, CheckoutCancellati
                 if (s.getStep() != Step.CREATE_PAYMENT) {
                     break;
                 }
-                UUID payment = UUID.fromString(p.path("paymentId").asText());
+                UUID payment = UUID.fromString(p.path("paymentId").asString());
                 if (s.getPaymentId() != null && !s.getPaymentId().equals(payment)) {
                     throw new IllegalArgumentException("Payment association mismatch");
                 }
-                s.initiated(payment, p.path("checkoutUrl").asText(), now);
+                s.initiated(payment, p.path("checkoutUrl").asString(), now);
                 dispatch(s);
             }
             case "PaymentInitiationRejected" -> {
                 if (s.getStep() == Step.CREATE_PAYMENT) {
-                    s.compensate(p.path("code").asText("PAYMENT_REJECTED"), now);
+                    s.compensate(p.path("code").asString("PAYMENT_REJECTED"), now);
                     dispatch(s);
                 }
             }
@@ -470,21 +471,21 @@ public class CheckoutOrchestrator implements CheckoutUseCase, CheckoutCancellati
     }
 
     private boolean validReference(CheckoutSaga s, JsonNode p) {
-        return s.getOrderId().toString().equals(p.path("referenceId").asText());
+        return s.getOrderId().toString().equals(p.path("referenceId").asString());
     }
 
     private void capture(CheckoutSaga s, JsonNode p) {
-        UUID payment = UUID.fromString(p.path("paymentId").asText());
+        UUID payment = UUID.fromString(p.path("paymentId").asString());
         if (s.getPaymentId() != null && !s.getPaymentId().equals(payment)) {
             throw new IllegalArgumentException("Payment association mismatch");
         }
         Order o = order(s);
-        if (!o.getCurrencyCode().equals(p.path("currencyCode").asText())
+        if (!o.getCurrencyCode().equals(p.path("currencyCode").asString())
                 || !p.path("amount").canConvertToLong()
                 || p.path("amount").asLong() <= 0) {
             throw new IllegalArgumentException("Invalid captured amount");
         }
-        UUID source = UUID.fromString(p.path("transactionId").asText());
+        UUID source = UUID.fromString(p.path("transactionId").asString());
         boolean added = o.recordTransaction(OrderTransaction.create(
                 payment, TransactionType.CAPTURE, p.path("amount").asLong(),
                 o.getCurrencyCode(), source.toString(), clock.instant()
@@ -505,8 +506,8 @@ public class CheckoutOrchestrator implements CheckoutUseCase, CheckoutCancellati
 
     private void observed(CheckoutSaga s, JsonNode p, String type) {
         if (s.getPaymentId() == null
-                || !s.getPaymentId().toString().equals(p.path("paymentId").asText())
-                || !s.getCurrencyCode().equals(p.path("currencyCode").asText())) {
+                || !s.getPaymentId().toString().equals(p.path("paymentId").asString())
+                || !s.getCurrencyCode().equals(p.path("currencyCode").asString())) {
             throw new IllegalArgumentException("Invalid payment observation");
         }
         long captured = p.path("capturedAmount").asLong(-1);
@@ -519,7 +520,7 @@ public class CheckoutOrchestrator implements CheckoutUseCase, CheckoutCancellati
             s.recheckLater(clock.instant());
             return;
         }
-        String status = p.path("status").asText();
+        String status = p.path("status").asString();
         // Both query and cancellation replies must establish nonpayment. Zero local captures
         // alone cannot prove that a provider request failed or that a redirect cannot complete.
         if (!Set.of("FAILED", "CANCELED", "EXPIRED").contains(status)) {

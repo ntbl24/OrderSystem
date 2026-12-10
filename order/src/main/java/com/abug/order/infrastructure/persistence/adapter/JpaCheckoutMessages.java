@@ -1,7 +1,9 @@
-package com.abug.order.infrastructure.persistence;
+package com.abug.order.infrastructure.persistence.adapter;
 
 import com.abug.order.application.port.out.CheckoutMessages;
 import com.abug.order.domain.model.CheckoutSaga;
+import com.abug.order.infrastructure.persistence.jpa.CheckoutOutboxJpaRepository;
+import com.abug.order.infrastructure.persistence.entity.CheckoutOutboxEntity;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -42,30 +44,24 @@ public class JpaCheckoutMessages implements CheckoutMessages {
         var existing = repository.findByOperationId(saga.getOperationId());
         if (existing.isPresent()) {
             // Redeliver the SAME envelope if the reply was lost; participants replay their stored result.
-            var e = existing.get();
-            e.publishedAt = null;
-            e.availableAt = clock.instant();
+            CheckoutOutboxEntity e = existing.get();
+            e.redeliver(clock.instant());
             return;
         }
-        var e = new CheckoutOutboxEntity();
-        e.id = UUID.randomUUID();
-        e.operationId = saga.getOperationId();
-        e.sagaId = saga.getId();
-        e.topic = topic(participant);
+        UUID outboxId = UUID.randomUUID();
 
         Map<String, Object> envelope = new LinkedHashMap<>();
-        envelope.put("messageId", e.id);
+        envelope.put("messageId", outboxId);
         envelope.put("schemaVersion", 1);
         envelope.put("type", type);
         envelope.put("producer", "order");
         envelope.put("sagaId", saga.getId());
         envelope.put("orderId", saga.getOrderId());
-        envelope.put("operationId", e.operationId);
+        envelope.put("operationId", saga.getOperationId());
         envelope.put("occurredAt", clock.instant());
         envelope.put("payload", payload);
 
-        e.body = json.writeValueAsString(envelope);
-        e.availableAt = clock.instant();
+        CheckoutOutboxEntity e = new CheckoutOutboxEntity(outboxId, saga.getOperationId(), topic(participant), saga.getId(), json.writeValueAsString(envelope), clock.instant());
         repository.save(e);
     }
 }

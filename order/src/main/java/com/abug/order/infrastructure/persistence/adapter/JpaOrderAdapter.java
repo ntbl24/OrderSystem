@@ -1,4 +1,4 @@
-package com.abug.order.infrastructure.persistence;
+package com.abug.order.infrastructure.persistence.adapter;
 
 import com.abug.order.application.port.out.OrderRepository;
 import com.abug.order.common.exception.AppException;
@@ -9,6 +9,8 @@ import com.abug.order.domain.valueobject.UserId;
 import com.abug.order.domain.valueobject.CartId;
 import com.abug.order.domain.valueobject.OrderId;
 import com.abug.order.domain.valueobject.OrderNumber;
+import com.abug.order.infrastructure.persistence.jpa.OrderJpaRepository;
+import com.abug.order.infrastructure.persistence.entity.OrderEntity;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;

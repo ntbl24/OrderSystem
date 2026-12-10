@@ -14,7 +14,7 @@ public class OrderAccessService {
     private final CurrentUserPort currentUserPort;
 
     public UserId currentBuyerId() {
-        return UserId.of(currentUserPort.currentUserId());
+        return currentUserPort.currentUserId();
     }
 
     public void owner(UserId id) {

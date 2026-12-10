@@ -1,10 +1,14 @@
-package com.abug.order.infrastructure.persistence;
+package com.abug.order.infrastructure.persistence.adapter;
 
 import com.abug.order.domain.model.Order;
 import com.abug.order.domain.model.OrderAddress;
 import com.abug.order.domain.model.OrderItem;
 import com.abug.order.domain.model.OrderTransaction;
 import com.abug.order.domain.valueobject.*;
+import com.abug.order.infrastructure.persistence.entity.OrderAddressEntity;
+import com.abug.order.infrastructure.persistence.entity.OrderEntity;
+import com.abug.order.infrastructure.persistence.entity.OrderItemEntity;
+import com.abug.order.infrastructure.persistence.entity.OrderTransactionEntity;
 
 public final class OrderPersistenceMapper {
     private OrderPersistenceMapper() {}

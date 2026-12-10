@@ -1,13 +1,14 @@
 package com.abug.order.application.port.out;
 
 import com.abug.order.application.port.in.PlaceOrderUseCase.*;
-import java.time.Instant;
+import com.abug.order.domain.valueobject.CartId;
+import com.abug.order.domain.valueobject.UserId;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 public interface CheckoutCartPort {
-    LockedCart lock(UUID checkoutId, UUID buyerId, UUID cartId, long expectedVersion, long expectedTotal, String currencyCode);
+    LockedCart lock(UUID checkoutId, UserId buyerId, CartId cartId, long expectedVersion, long expectedTotal, String currencyCode);
     record LockedCart(boolean accepted, String code, CartSnapshot cart) {}
     record CartSnapshot(UUID id, UUID userId, String currencyCode, String status, long total,
             long discountTotal, long shippingTotal, long taxTotal, Long rowVersion,

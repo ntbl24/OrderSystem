@@ -54,7 +54,7 @@ public class UpdateOrderService implements UpdateOrderUseCase {
         CheckoutCancellationUseCase cancellation = checkout == null ? null : checkout.getIfAvailable();
         if (cancellation != null) {
             access.owned(orders.findById(id).orElseThrow(() -> new AppException(ErrorCode.ORDER_NOT_FOUND)));
-            if (cancellation.requestCancel(id.value())) {
+            if (cancellation.requestCancel(id)) {
                 return orders.findById(id).orElseThrow();
             }
         }

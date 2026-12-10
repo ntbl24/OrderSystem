@@ -5,6 +5,7 @@ import com.abug.order.application.port.out.*;
 import com.abug.order.application.usecase.CheckoutOrchestrator;
 import com.abug.order.domain.ReservationStatus;
 import com.abug.order.domain.valueobject.OrderId;
+import com.abug.order.domain.valueobject.UserId;
 import com.abug.order.infrastructure.persistence.CheckoutInboxProcessor;
 import java.time.Instant;
 import java.util.*;
@@ -30,14 +31,14 @@ class CheckoutFlowTest {
     private final UUID cart=UUID.fromString("00000000-0000-0000-0000-000000000002");
     private final UUID variant=UUID.fromString("00000000-0000-0000-0000-000000000005");
     @Test void checkout_shouldCheckpointEveryReplyAndSettleOnlyAfterConfirmedCapture() {
-        when(user.currentUserId()).thenReturn(buyer);
+        when(user.currentUserId()).thenReturn(UserId.of(buyer));
         var snapshot=new CheckoutCartPort.CartSnapshot(cart,buyer,"VND","CHECKOUT_PENDING",100000,0,0,0,2L,
                 List.of(new CheckoutCartPort.Item(UUID.fromString("00000000-0000-0000-0000-000000000006"),
                         UUID.fromString("00000000-0000-0000-0000-000000000007"),variant,"Running Shoe","SHOE-M",null,Map.of(),100000,1)),
                 List.of(new CheckoutCartPort.Address("Buyer","0901234567","123 Street",null,null,"HCM","VN","SHIPPING")));
-        when(carts.lock(any(),eq(buyer),eq(cart),eq(1L),eq(100000L),eq("VND")))
+        when(carts.lock(any(),eq(UserId.of(buyer)),eq(com.abug.order.domain.valueobject.CartId.of(cart)),eq(1L),eq(100000L),eq("VND")))
                 .thenReturn(new CheckoutCartPort.LockedCart(true,"ACCEPTED",snapshot));
-        var started=service.checkout("flow-checkout-key",new CheckoutUseCase.Command(cart,1L,100000,"VND","vnpay",null));
+        var started=service.checkout("flow-checkout-key",new CheckoutUseCase.Command(com.abug.order.domain.valueobject.CartId.of(cart),1L,100000,"VND","vnpay",null));
         var claim=store.claim(Instant.now().plusSeconds(1)).orElseThrow();service.advance(claim);
         var s=store.find(started.checkoutId()).orElseThrow();
         assertThat(s.getStep().name()).isEqualTo("RESERVE");
