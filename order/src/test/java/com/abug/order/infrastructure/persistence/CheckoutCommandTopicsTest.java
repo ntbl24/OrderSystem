@@ -25,7 +25,7 @@ class CheckoutCommandTopicsTest {
                 UUID.fromString("00000000-0000-0000-0000-000000000002"),"request","hash",1,100000,"VND","vnpay",null,now);
         messages.command(saga,"inventory","ReserveInventory",Map.of("referenceId","order-reference"));
         var saved=ArgumentCaptor.forClass(CheckoutOutboxEntity.class);verify(rows).save(saved.capture());
-        assertThat(saved.getValue().topic).isEqualTo("deployment.inventory.commands");
+        assertThat(saved.getValue().getTopic()).isEqualTo("deployment.inventory.commands");
     }
     @Test void unknownParticipant_shouldRejectWithoutWritingOutbox() {
         var rows=mock(CheckoutOutboxJpaRepository.class);

@@ -49,7 +49,7 @@ public class OrderTransactionEntity {
     @Column(name = "created_at", updatable = false, nullable = false)
     private Instant createdAt;
 
-    OrderTransactionEntity(
+    public OrderTransactionEntity(
             UUID id,
             UUID paymentId,
             TransactionType transactionType,

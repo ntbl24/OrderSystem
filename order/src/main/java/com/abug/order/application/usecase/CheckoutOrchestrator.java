@@ -50,6 +50,7 @@ public class CheckoutOrchestrator implements CheckoutUseCase, CheckoutCancellati
         if (key == null || key.isBlank() || key.length() > 128 || c == null || c.cartId() == null
                 || c.expectedVersion() == null || c.expectedVersion() < 0 || c.expectedTotal() <= 0
                 || !"VND".equals(c.currencyCode())
+                || (c.provider() != null && !Set.of("vnpay").contains(c.provider().toLowerCase(Locale.ROOT)))
                 || (c.notes() != null && c.notes().length() > 1000)) {
             throw new AppException(ErrorCode.INVALID_INPUT, "Invalid checkout request; only VND is supported");
         }

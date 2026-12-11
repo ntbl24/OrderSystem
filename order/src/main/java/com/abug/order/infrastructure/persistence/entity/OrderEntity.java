@@ -124,7 +124,7 @@ public class OrderEntity {
     @OrderBy("createdAt ASC, id ASC")
     private List<OrderTransactionEntity> transactions = new ArrayList<>();
 
-    OrderEntity(
+    public OrderEntity(
             UUID id,
             String orderNumber,
             UUID userId,
@@ -166,7 +166,7 @@ public class OrderEntity {
         updateMutableState(status, paymentStatus, reservationStatus, canceledAt, cancelReason, paymentId, reviewPaymentId);
     }
 
-    void updateMutableState(
+    public void updateMutableState(
             OrderStatus status,
             PaymentStatus paymentStatus,
             ReservationStatus reservationStatus,
@@ -184,7 +184,7 @@ public class OrderEntity {
         this.reviewPaymentId = reviewPaymentId;
     }
 
-    void setInitialItems(List<OrderItemEntity> newItems) {
+    public void setInitialItems(List<OrderItemEntity> newItems) {
         this.items.clear();
         for (OrderItemEntity item : newItems) {
             item.attachTo(this);
@@ -192,14 +192,14 @@ public class OrderEntity {
         }
     }
 
-    void setInitialShippingAddress(OrderAddressEntity address) {
+    public void setInitialShippingAddress(OrderAddressEntity address) {
         if (address != null) {
             address.attachTo(this);
         }
         this.shippingAddress = address;
     }
 
-    void appendNewTransactions(List<OrderTransactionEntity> candidateTransactions) {
+    public void appendNewTransactions(List<OrderTransactionEntity> candidateTransactions) {
         var existingIds = this.transactions.stream().map(OrderTransactionEntity::getId).collect(java.util.stream.Collectors.toSet());
         for (OrderTransactionEntity tx : candidateTransactions) {
             if (!existingIds.contains(tx.getId())) {

@@ -41,11 +41,11 @@ public class InventoryController {
     @ResponseStatus(HttpStatus.OK)
     public void reserve(@Valid @RequestBody ReserveRequest request) {
         reservationUseCase.reserve(new ReservationUseCase.ReserveStockCommand(
-                request.reservationId(),
+                request.referenceId(),
                 null,
                 false,
                 null,
-                "Order reservation " + request.reservationId(),
+                "Order reservation " + request.referenceId(),
                 request.items().stream()
                         .map(item -> new ReservationUseCase.ReserveLine(item.productId(), item.quantity(), null))
                         .toList()
@@ -59,7 +59,7 @@ public class InventoryController {
     @ResponseStatus(HttpStatus.OK)
     public void settle(@Valid @RequestBody SettleRequest request) {
         reservationUseCase.settle(new ReservationUseCase.SettleStockCommand(
-                request.reservationId(),
+                request.referenceId(),
                 request.action(),
                 request.items().stream()
                         .map(item -> new ReservationUseCase.SettleLine(item.productId(), item.quantity()))
@@ -123,10 +123,10 @@ public class InventoryController {
         ));
     }
 
-    public record ReserveRequest(String reservationId, List<ReserveLine> items) {}
+    public record ReserveRequest(String referenceId, List<ReserveLine> items) {}
     public record ReserveLine(String productId, int quantity) {}
     public record SettleRequest(
-            String reservationId,
+            String referenceId ,
             ReservationUseCase.SettleAction action,
             List<ReserveLine> items
     ) {}

@@ -1,4 +1,4 @@
-package com.abug.order.infrastructure.persistence.adapter;
+package com.abug.order.infrastructure.persistence;
 
 import com.abug.order.domain.model.Order;
 import com.abug.order.domain.model.OrderAddress;

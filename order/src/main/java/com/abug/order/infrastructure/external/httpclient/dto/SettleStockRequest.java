@@ -3,7 +3,7 @@ package com.abug.order.infrastructure.external.httpclient.dto;
 import java.util.List;
 
 public record SettleStockRequest(
-        String orderId,
+        String referenceId,
         List<Item> items,
         String action
 ) {

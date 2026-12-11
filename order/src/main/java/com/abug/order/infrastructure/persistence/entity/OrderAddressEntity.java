@@ -50,7 +50,7 @@ public class OrderAddressEntity {
     @Column(name = "created_at", updatable = false, nullable = false)
     private Instant createdAt;
 
-    OrderAddressEntity(
+    public OrderAddressEntity(
             UUID id,
             String recipientName,
             String phone,

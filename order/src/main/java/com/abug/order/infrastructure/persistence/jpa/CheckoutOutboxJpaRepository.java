@@ -12,6 +12,7 @@ public interface CheckoutOutboxJpaRepository extends JpaRepository<CheckoutOutbo
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from CheckoutOutboxEntity e where e.id=:id")
     Optional<CheckoutOutboxEntity> lockById(UUID id);
+
     @Query("select e.id from CheckoutOutboxEntity e where e.publishedAt is null and e.availableAt <= :now and (e.leaseUntil is null or e.leaseUntil<=:now) order by e.availableAt,e.id")
     List<UUID> due(Instant now,Pageable page);
 }

@@ -61,7 +61,7 @@ public class OrderItemEntity {
     @Column(name = "created_at", updatable = false, nullable = false)
     private Instant createdAt;
 
-    OrderItemEntity(
+    public OrderItemEntity(
             UUID id,
             UUID productId,
             UUID variantId,

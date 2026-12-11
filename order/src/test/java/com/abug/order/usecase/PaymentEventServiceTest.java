@@ -38,7 +38,10 @@ class PaymentEventServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new PaymentEventService(orders, inventory, Clock.fixed(now, ZoneOffset.UTC));
+        var clock = Clock.fixed(now, ZoneOffset.UTC);
+        service = new PaymentEventService(
+                new com.abug.order.application.usecase.PaymentCaptureService(orders, inventory, clock),
+                new com.abug.order.application.usecase.PaymentRefundService(orders, clock));
     }
 
     private Order pendingOrder() {
@@ -50,20 +53,48 @@ class PaymentEventServiceTest {
     }
 
     @Test
-    void paymentSucceeded_whenPending_shouldConfirmOrderAndRecordSingleTransactionIdempotently() {
+    void paymentSucceeded_whenPending_shouldWaitForFullPaymentAndUseStableTransactionIdentity() {
         Order order = pendingOrder();
         PaymentId paymentId = PaymentId.of(UUID.randomUUID());
         when(orders.lockById(order.getId())).thenReturn(Optional.of(order));
         when(orders.save(any())).thenAnswer(i -> i.getArgument(0));
 
-        PaymentEvent event = new PaymentEvent(order.getId(), paymentId, BigDecimal.valueOf(130_000L), "VND");
-        service.paymentSucceeded(event);
-        service.paymentSucceeded(event);
+        PaymentEvent partial = new PaymentEvent(order.getId(), paymentId, BigDecimal.valueOf(50_000L), "VND", "capture-1");
+        PaymentEvent remainder = new PaymentEvent(order.getId(), paymentId, BigDecimal.valueOf(80_000L), "VND", "capture-2");
+        service.paymentSucceeded(partial);
+        service.paymentSucceeded(partial);
 
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PENDING);
+        assertThat(order.getPaymentStatus()).isEqualTo(PaymentStatus.PARTIALLY_PAID);
+        assertThat(order.capturedAmount()).isEqualTo(50_000L);
+        verify(inventory, never()).settle(any(), anyList(), anyString());
+
+        service.paymentSucceeded(remainder);
         assertThat(order.getStatus()).isEqualTo(OrderStatus.CONFIRMED);
         assertThat(order.getPaymentStatus()).isEqualTo(PaymentStatus.PAID);
         assertThat(order.capturedAmount()).isEqualTo(130_000L);
-        assertThat(order.getTransactions()).hasSize(1);
+        assertThat(order.getTransactions()).hasSize(2);
         verify(inventory, times(1)).settle(eq(order.getId()), anyList(), eq("CONSUMED"));
+    }
+
+    @Test
+    void paymentRefunded_whenDistinctRefundTransactionsArrive_shouldRecordBothWithoutRestocking() {
+        Order order = pendingOrder();
+        PaymentId paymentId = PaymentId.of(UUID.randomUUID());
+        when(orders.lockById(order.getId())).thenReturn(Optional.of(order));
+        when(orders.save(any())).thenAnswer(i -> i.getArgument(0));
+        service.paymentSucceeded(new PaymentEvent(order.getId(), paymentId,
+                BigDecimal.valueOf(130_000L), "VND", "capture-1"));
+
+        service.paymentRefunded(new PaymentEvent(order.getId(), paymentId,
+                BigDecimal.valueOf(10_000L), "VND", "refund-1"));
+        service.paymentRefunded(new PaymentEvent(order.getId(), paymentId,
+                BigDecimal.valueOf(20_000L), "VND", "refund-2"));
+
+        assertThat(order.refundedAmount()).isEqualTo(30_000L);
+        assertThat(order.getTransactions()).hasSize(3);
+        assertThat(order.getPaymentStatus()).isEqualTo(PaymentStatus.PARTIALLY_REFUNDED);
+        verify(inventory, times(1)).settle(eq(order.getId()), anyList(), eq("CONSUMED"));
+        verify(inventory, never()).settle(eq(order.getId()), anyList(), eq("RETURNED"));
     }
 }

@@ -1,8 +1,6 @@
 package com.abug.order;
 
-import com.abug.order.application.port.in.InternalOrderUseCase;
 import com.abug.order.application.port.in.OrderQueryUseCase;
-import com.abug.order.application.port.in.PlaceOrderUseCase;
 import com.abug.order.application.port.in.UpdateOrderUseCase;
 import com.abug.order.domain.model.Order;
 import com.abug.order.domain.model.OrderAddress;
@@ -11,7 +9,6 @@ import com.abug.order.domain.valueobject.*;
 import com.abug.order.infrastructure.configuration.CustomJwtDecoder;
 import com.abug.order.infrastructure.configuration.SecurityConfig;
 import com.abug.order.infrastructure.web.controller.AdminOrderController;
-import com.abug.order.infrastructure.web.controller.InternalOrderController;
 import com.abug.order.infrastructure.web.controller.OrderController;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,7 +36,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = {OrderController.class, AdminOrderController.class, InternalOrderController.class})
+@WebMvcTest(controllers = {OrderController.class, AdminOrderController.class})
 @Import(SecurityConfig.class)
 class OrderControllerTest {
     @Autowired
@@ -47,8 +44,6 @@ class OrderControllerTest {
 
     @MockitoBean private OrderQueryUseCase orderQueryUseCase;
     @MockitoBean private UpdateOrderUseCase updateOrderUseCase;
-    @MockitoBean private PlaceOrderUseCase placeOrderUseCase;
-    @MockitoBean private InternalOrderUseCase internalOrderUseCase;
     @MockitoBean private CustomJwtDecoder customJwtDecoder;
 
     private Order order;
@@ -109,27 +104,4 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.data.content[0].orderNumber").value(order.getOrderNumber().value()));
     }
 
-    @Test
-    void internalEndpoints_whenMissingAuthority_shouldReturn403() throws Exception {
-        mvc.perform(post("/internal/orders/{id}/confirm", order.getId().value())
-                        .with(jwt().jwt(j -> j.subject(buyerId.toString()))))
-                .andExpect(status().isForbidden());
-        verifyNoInteractions(internalOrderUseCase);
-    }
-
-    @Test
-    void internalEndpoints_whenAuthorized_shouldConfirmAndRecordTransaction() throws Exception {
-        var internalJwt = jwt().authorities(new SimpleGrantedAuthority("order:internal"));
-        when(internalOrderUseCase.confirmOrder(order.getId())).thenReturn(order);
-        when(internalOrderUseCase.recordTransaction(eq(order.getId()), any())).thenReturn(order);
-
-        mvc.perform(post("/internal/orders/{id}/confirm", order.getId().value()).with(internalJwt))
-                .andExpect(status().isOk());
-
-        mvc.perform(post("/internal/orders/{id}/transactions", order.getId().value())
-                        .with(internalJwt)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"paymentId\":\"" + UUID.randomUUID() + "\",\"transactionType\":\"CAPTURE\",\"amount\":330000,\"currencyCode\":\"VND\",\"referenceId\":\"txn_1\"}"))
-                .andExpect(status().isOk());
-    }
 }
